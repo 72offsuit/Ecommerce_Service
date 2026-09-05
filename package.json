@@ -3,7 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "tokens:generate": "node scripts/design-tokens.mjs",
+    "tokens:check": "node scripts/design-tokens.mjs --check",
+    "tokens:test": "node scripts/tokens/verify.mjs",
+    "predev": "npm run tokens:generate",
     "dev": "next dev",
+    "prebuild": "npm run tokens:generate",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"
@@ -20,6 +25,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.4",
+    "js-yaml": "4.3.2",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
