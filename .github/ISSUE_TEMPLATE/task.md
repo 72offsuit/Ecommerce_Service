@@ -1,12 +1,12 @@
 ---
 name: "작업 요청"
 about: "기능, 개선, 문서 또는 설정 변경의 범위와 완료 기준을 정의합니다."
-title: "[feat] "
+title: "feat: "
 labels: ""
 assignees: ""
 ---
 
-제목은 `[type] 한글 설명` 형식입니다. 기본 `[feat]`를 작업 유형에 맞게 바꾸며, 허용 유형과 의미는 `docs/GIT_WORKFLOW.md`의 §3을 따릅니다. 예: `[refactor] 주문 금액 계산 책임 분리`.
+제목은 Issue·PR 공통인 `type: 한글 설명` 형식입니다. 기본 `feat: `를 작업 유형에 맞게 바꾸며, 허용 유형과 의미는 `docs/GIT_WORKFLOW.md`의 §3을 따릅니다. 예: `refactor: 주문 금액 계산 책임 분리`.
 
 ## 문제와 목적
 

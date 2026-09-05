@@ -1,3 +1,5 @@
+제목은 Issue·PR 공통인 `type: 한글 설명` 형식으로 작성합니다. 허용 유형과 의미는 `docs/GIT_WORKFLOW.md`의 §3을 따릅니다.
+
 ## 연결 Issue
 
 Refs #번호

@@ -51,7 +51,7 @@ fix/cart-quantity
 
 정찰 시 원격에는 `main`, `chore/bump-plan-submodule`, `docs/agent-entrypoints`, `docs/fix-repo-role-description`이 있었습니다. 이 작업 브랜치들은 통합 브랜치가 아닙니다. 병합 후 삭제는 공통 규약의 개별 승인 대상입니다.
 
-## 3. 커밋과 PR 제목
+## 3. Issue·커밋·PR 제목
 
 ```text
 type: 한글 설명
@@ -66,7 +66,7 @@ type: 한글 설명
 | `refactor` | 동작을 유지하는 구조 변경 | 코드 구조 변경용 신규 운영 유형 |
 | `test` | 테스트 추가·수정 | 검증 작업용 신규 운영 유형; 테스트 환경 도입을 의미하지 않음 |
 
-scope·본문·트레일러를 넣지 않습니다. 콜론 앞에는 공백을 넣지 않고 뒤에는 한 칸을 둡니다. 한글로 구체적인 변경 결과를 쓰되 식별자와 고유명사는 원래 표기를 유지합니다. 제목 끝의 마침표는 생략합니다. Issue 연결과 상세 설명은 PR 본문에 기록합니다.
+Issue·커밋·PR 제목은 같은 형식을 사용하며 제목에 scope를 넣지 않습니다. 콜론 앞에는 공백을 넣지 않고 뒤에는 한 칸을 둡니다. 한글로 구체적인 변경 결과를 쓰되 식별자와 고유명사는 원래 표기를 유지합니다. 제목 끝의 마침표는 생략합니다. 커밋은 본문·트레일러 없이 제목 한 줄만 작성합니다. Issue와 PR 본문은 각 템플릿을 따르고, Issue 연결과 변경 상세는 PR 본문에 기록합니다.
 
 PR 제목은 커밋 제목을 나열하지 않고 PR 전체의 최종 변경 목적을 표현합니다. merge commit을 만들 때도 제목은 같은 형식의 PR 제목으로 맞추고 자동 생성된 본문을 비워 제목 한 줄 규칙을 유지합니다. 실제 병합 권한은 공통 규약을 따릅니다.
 
@@ -91,7 +91,7 @@ test: 쿠폰 적용 조건 검증
 | 기능·개선·설정·문서·검증 작업 | [작업 템플릿](../.github/ISSUE_TEMPLATE/task.md) | 자동 지정 없음 |
 | 재현 가능한 결함 | [버그 템플릿](../.github/ISSUE_TEMPLATE/bug_report.md) | `bug` |
 
-Issue 제목은 `[type] 한글 설명` 형식으로 작성하며 브랜치·커밋과 동일한 §3의 유형을 사용합니다. 작업 템플릿은 `[feat]`로 시작하므로 실제 작업 유형에 맞게 변경하고, 결함 템플릿은 `[fix]`를 사용합니다. 제목 prefix와 GitHub 라벨은 별개이며 결함의 기존 `bug` 라벨은 유지합니다. 범위·완료 기준·검증 계획의 세부 항목은 템플릿을 따릅니다. 한 Issue의 범위가 독립적인 목적 여러 개로 커지면 작업 단위를 나눕니다.
+Issue 제목은 §3의 공통 형식과 유형을 사용합니다. 작업 템플릿은 `feat: `로 시작하므로 실제 작업 유형에 맞게 변경하고, 결함 템플릿은 `fix: `를 사용합니다. 제목 prefix와 GitHub 라벨은 별개이며 결함의 기존 `bug` 라벨은 유지합니다. 범위·완료 기준·검증 계획의 세부 항목은 템플릿을 따릅니다. 한 Issue의 범위가 독립적인 목적 여러 개로 커지면 작업 단위를 나눕니다.
 
 기존 유형 라벨 중 문서는 `documentation`, 기능 개선은 `enhancement`, 사용성 접근성 문제는 `accessibility`, 질문은 `question`을 필요에 따라 사용합니다. `duplicate`, `invalid`, `wontfix`는 분류 근거를 확인한 뒤 사용하며 자동으로 붙이지 않습니다. 라벨 변경도 실제 Issue 작업 권한 범위 안에서 수행합니다. 새 라벨을 전제로 템플릿을 만들지 않습니다.
 
@@ -172,9 +172,9 @@ git diff --check
 
 | 작업 | Issue 제목 | 브랜치 | 커밋·PR 제목 |
 | --- | --- | --- | --- |
-| 상품 목록 | `[feat] 상품 탐색과 장바구니 담기 제공` | `feat/product-list` | `feat: 상품 목록과 장바구니 담기 구현` |
-| 수량 계산 결함 | `[fix] 수량 변경 후 장바구니 합계 불일치` | `fix/cart-quantity` | `fix: 수량 변경 시 장바구니 합계 갱신` |
-| 실행 설정 | `[chore] 프로젝트 실행 설정 정리` | `chore/project-config` | `chore: 프로젝트 실행 설정 정리` |
-| 협업 문서 | `[docs] Git 워크플로우와 협업 템플릿 정리` | `docs/git-workflow` | `docs: Git 워크플로우와 협업 템플릿 정의` |
-| 계산 책임 분리 | `[refactor] 주문 금액 계산 책임 분리` | `refactor/order-calculation` | `refactor: 주문 금액 계산 책임 분리` |
-| 조건 검증 | `[test] 쿠폰 적용 조건 검증` | `test/coupon-validation` | `test: 쿠폰 적용 조건 검증` |
+| 상품 목록 | `feat: 상품 탐색과 장바구니 담기 제공` | `feat/product-list` | `feat: 상품 목록과 장바구니 담기 구현` |
+| 수량 계산 결함 | `fix: 수량 변경 후 장바구니 합계 불일치` | `fix/cart-quantity` | `fix: 수량 변경 시 장바구니 합계 갱신` |
+| 실행 설정 | `chore: 프로젝트 실행 설정 정리` | `chore/project-config` | `chore: 프로젝트 실행 설정 정리` |
+| 협업 문서 | `docs: Git 워크플로우와 협업 템플릿 정리` | `docs/git-workflow` | `docs: Git 워크플로우와 협업 템플릿 정의` |
+| 계산 책임 분리 | `refactor: 주문 금액 계산 책임 분리` | `refactor/order-calculation` | `refactor: 주문 금액 계산 책임 분리` |
+| 조건 검증 | `test: 쿠폰 적용 조건 검증` | `test/coupon-validation` | `test: 쿠폰 적용 조건 검증` |

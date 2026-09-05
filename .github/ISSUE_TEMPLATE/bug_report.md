@@ -1,7 +1,7 @@
 ---
 name: "결함 보고"
 about: "재현 가능한 결함과 영향, 재시험 기준을 기록합니다."
-title: "[fix] "
+title: "fix: "
 labels: "bug"
 assignees: ""
 ---
