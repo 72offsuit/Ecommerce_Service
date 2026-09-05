@@ -84,4 +84,4 @@ YAML 밖의 규칙은 `src/styles/design-rules.css`에서 중앙 관리합니다
 3. 브라우저에서 Pretendard 실제 로딩과 폰트 요청 실패 시 한국어·숫자 대체 표시, 대표 색상·간격·반경·타이포그래피의 계산 스타일, `tnum`, 키보드 포커스를 확인합니다.
 4. OS 라이트·다크 설정, 감소된 모션, 1024·1280·1440·1920px 너비와 200% 확대에서 테마 일관성, 잘림·겹침을 확인합니다.
 
-미구현 UI의 선택·비활성·처리 중·오류 상태와 상품·지표 카드 비교는 후속 UI 작업에서 검증합니다. 실행하지 않은 항목을 PASS로 표시하지 않습니다. 실행 불가는 BLOCKED와 이유·해소 조건을, 범위 밖 항목은 N/A와 이유를 기록합니다. 전체 작업과 검증 결과는 [디자인 토큰 작업 기록](issues/design-tokens.md) 및 [Issue #7](https://github.com/72offsuit/Ecommerce_Service/issues/7)에서 확인하실 수 있습니다. 결과 기록 기준은 [Git 워크플로우](GIT_WORKFLOW.md)를 따릅니다.
+미구현 UI의 선택·비활성·처리 중·오류 상태와 상품·지표 카드 비교는 후속 UI 작업에서 검증합니다. 실행하지 않은 항목을 PASS로 표시하지 않습니다. 실행 불가는 BLOCKED와 이유·해소 조건을, 범위 밖 항목은 N/A와 이유를 기록합니다. 전체 작업과 검증 결과는 [Issue #7](https://github.com/72offsuit/Ecommerce_Service/issues/7)에서 확인하실 수 있습니다. 결과 기록 기준은 [Git 워크플로우](GIT_WORKFLOW.md)를 따릅니다.
