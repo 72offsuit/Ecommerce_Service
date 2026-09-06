@@ -1,0 +1,95 @@
+"use server";
+
+import { cookies } from "next/headers";
+import type { DatabaseSync } from "node:sqlite";
+import type { PurchaseActionResult, TestUser } from "@/lib/commerce/types";
+import { CommerceError } from "@/lib/server/commerce/errors";
+import {
+  addToCart,
+  checkout,
+  getCartSummary,
+  removeFromCart,
+  updateCartQuantity,
+} from "@/lib/server/commerce/purchase";
+import { withCommerceDatabase } from "@/lib/server/commerce/runtime";
+import { getSelectedUser, SELECTED_USER_COOKIE } from "@/lib/server/commerce/selection";
+import { assertUser } from "@/lib/server/commerce/validation";
+
+function actionFailure(error: unknown): PurchaseActionResult {
+  return {
+    ok: false,
+    message: error instanceof CommerceError
+      ? error.message
+      : "요청 결과를 확인하지 못했습니다. 새로고침 후 장바구니를 확인해 주세요.",
+  };
+}
+
+async function runPurchaseAction(
+  run: (db: DatabaseSync, user: TestUser) => PurchaseActionResult,
+): Promise<PurchaseActionResult> {
+  try {
+    const cookieStore = await cookies();
+    const userId = cookieStore.get(SELECTED_USER_COOKIE)?.value;
+
+    return withCommerceDatabase((db) => run(db, getSelectedUser(db, userId)));
+  } catch (error) {
+    return actionFailure(error);
+  }
+}
+
+export async function selectUserAction(userId: string): Promise<PurchaseActionResult> {
+  try {
+    const cookieStore = await cookies();
+    const state = withCommerceDatabase((db) => {
+      const user = assertUser(db, userId);
+      return { user, cart: getCartSummary(db, user.id) };
+    });
+
+    cookieStore.set(SELECTED_USER_COOKIE, state.user.id, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 30,
+    });
+
+    return { ok: true, state };
+  } catch (error) {
+    return actionFailure(error);
+  }
+}
+
+export async function addItemAction(productId: string, quantity = 1): Promise<PurchaseActionResult> {
+  return runPurchaseAction((db, user) => ({
+    ok: true,
+    state: { user, cart: addToCart(db, user.id, productId, quantity) },
+  }));
+}
+
+export async function setQuantityAction(
+  productId: string,
+  quantity: number,
+): Promise<PurchaseActionResult> {
+  return runPurchaseAction((db, user) => ({
+    ok: true,
+    state: { user, cart: updateCartQuantity(db, user.id, productId, quantity) },
+  }));
+}
+
+export async function removeItemAction(productId: string): Promise<PurchaseActionResult> {
+  return runPurchaseAction((db, user) => ({
+    ok: true,
+    state: { user, cart: removeFromCart(db, user.id, productId) },
+  }));
+}
+
+export async function checkoutAction(): Promise<PurchaseActionResult> {
+  return runPurchaseAction((db, user) => {
+    const { id, createdAt, totalKrw } = checkout(db, user.id);
+
+    return {
+      ok: true,
+      state: { user, cart: getCartSummary(db, user.id) },
+      order: { id, createdAt, totalKrw },
+    };
+  });
+}

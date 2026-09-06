@@ -10,5 +10,6 @@ export function listProducts(db: DatabaseSync): Product[] {
 }
 
 export function listUsers(db: DatabaseSync): TestUser[] {
-  return db.prepare("SELECT id, name FROM users ORDER BY id").all() as TestUser[];
+  const users = db.prepare("SELECT id, name FROM users ORDER BY id").all() as TestUser[];
+  return users.map(({ id, name }) => ({ id, name }));
 }

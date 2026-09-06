@@ -1,0 +1,67 @@
+"use client";
+
+import { useState } from "react";
+import type { PurchaseProduct } from "@/lib/commerce/types";
+import { formatWon } from "@/lib/commerce/format";
+import { MIN_ITEM_QUANTITY } from "@/lib/server/commerce/quantity";
+import { ActionButton, StoreLink } from "./Controls";
+import ProductImage from "./ProductImage";
+import QuantityControl from "./QuantityControl";
+import { useStorefront } from "./StorefrontProvider";
+import styles from "./catalog.module.css";
+
+export default function ProductDetail({ product }: { product: PurchaseProduct }) {
+  const { pending, addItem } = useStorefront();
+  const [quantity, setQuantity] = useState(MIN_ITEM_QUANTITY);
+
+  return (
+    <div className={styles.detailPage}>
+      <nav className={styles.breadcrumb} aria-label="현재 위치">
+        <ol>
+          <li><StoreLink href="/" disabled={pending}>전체 상품</StoreLink></li>
+          <li aria-current="page">{product.name}</li>
+        </ol>
+      </nav>
+      <article className={styles.detail}>
+        <div className={styles.detailMedia}>
+          <span className={styles.recommendationBadge}>오늘의 추천</span>
+          <ProductImage product={product} />
+          <p className={styles.imageCaption}>상품 이미지는 실제 구성과 다를 수 있습니다.</p>
+        </div>
+        <div className={styles.detailInfo}>
+          <header className={styles.detailHeading}>
+            <p className={styles.detailEyebrow}>신선한 장보기</p>
+            <h1 className="text-headline-lg">{product.name}</h1>
+            <p className={styles.detailDescription}>필요한 만큼 담고, 주문 전 수량을 다시 확인해 보세요.</p>
+            <p className={styles.detailPrice}>{formatWon(product.priceKrw)}</p>
+          </header>
+          <dl className={styles.productFacts}>
+            <div><dt>배송비</dt><dd>0원</dd></div>
+            <div><dt>주문 안내</dt><dd>모의 주문으로 진행되며 실제 결제는 발생하지 않습니다.</dd></div>
+          </dl>
+          <div className={styles.purchasePanel}>
+            <div className={styles.quantityRow}>
+              <div>
+                <p className={styles.quantityLabel}>구매 수량</p>
+                <p className={styles.quantityHint}>한 번에 최대 99개까지 담을 수 있습니다.</p>
+              </div>
+              <QuantityControl label={product.name} quantity={quantity} onChange={setQuantity} disabled={pending} />
+            </div>
+            <div className={styles.detailActions}>
+              <ActionButton
+                type="button"
+                variant="primary"
+                disabled={pending}
+                aria-label={`${product.name} ${quantity}개 담기`}
+                onClick={() => void addItem(product.id, quantity)}
+              >
+                장바구니에 담기
+              </ActionButton>
+              <StoreLink href="/cart" variant="secondary" disabled={pending}>장바구니 보기</StoreLink>
+            </div>
+          </div>
+        </div>
+      </article>
+    </div>
+  );
+}
