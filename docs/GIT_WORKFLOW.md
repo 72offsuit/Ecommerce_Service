@@ -17,8 +17,8 @@
 | 커밋 형식 | 최근 이력 7개, 사용자 지침 | `type: 한글 설명`, 제목 한 줄 | 확인·확정 |
 | type | `chore` 4개, `docs` 2개 | 기존 2종과 신규 작업용 4종을 §3에 구분 | 이력 표본 적음 |
 | scope | scope 사용 이력 없음, `src/app`, `src/components`, `src/lib` | 제목에 scope를 넣지 않음 | 확인·사용자 형식 적용 |
-| 검증 명령 | `package.json` scripts | `npm run lint`, `npm run build` | 존재 확인 |
-| 테스트·CI | manifest, 로컬 파일, 원격 main tree | 테스트 프레임워크와 CI 없음 | 확인 |
+| 검증 명령 | `package.json` scripts | `npm run lint`, `npm run build`, `npm test`, `npm run test:e2e`, 토큰 검증 명령 | 명령별 적용 범위는 §6 |
+| 테스트·CI | manifest, 테스트 설정 | Vitest·React Testing Library, Playwright Chromium; CI 없음 | 테스트 도구 도입은 Issue #9 |
 | 검증 게이트 | 기존 게이트 문서 없음, 사용자 답변 | §6의 변경 종류별 기준 | 확정 |
 | 서브모듈 | `.gitmodules` | `Plan`에 공통 문서, 공통 규약 §3 적용 | 확인 |
 | 템플릿 | 로컬·원격 main에 기존 템플릿 없음, 사용자 답변 | §4·§5의 신규 템플릿 | 확인·확정 |
@@ -114,7 +114,7 @@ Issue 생성 권한이 없는 에이전트는 먼저 템플릿에 맞는 초안�
 
 Issue 연결은 기본적으로 `Refs #번호`를 사용합니다. 자동 종료 키워드는 Issue 종료까지 개별 승인받은 경우에만 사용합니다. 커밋 제목·본문으로 Issue를 자동 종료하는 방식을 기본값으로 두지 않습니다.
 
-실행하지 않은 검증은 `PASS`로 적지 않습니다. 결과 상태는 `PASS`, `FAIL`, `BLOCKED`, `N/A`로 구분하고 `N/A`에는 해당하지 않는 이유를, `BLOCKED`에는 실행하지 못한 이유를 남깁니다. 실패 로그는 원문 또는 원문 파일 링크로 제공합니다. 현재 CI가 없으므로 존재하지 않는 체크 이름이나 CI 통과 표시를 적지 않습니다.
+실행하지 않은 검증은 `PASS`로 적지 않습니다. 결과 상태는 `PASS`, `FAIL`, `BLOCKED`, `N/A`로 구분하고 `N/A`에는 해당하지 않는 이유를, `BLOCKED`에는 실행하지 못한 이유를 남깁니다. 실패 로그는 원문 또는 원문 파일 링크로 제공합니다. 현재 CI가 없으므로 로컬 테스트 결과를 기록하고, 존재하지 않는 CI 체크 이름이나 CI 통과 표시를 적지 않습니다.
 
 병합 준비가 완료되려면 다음을 확인합니다.
 
@@ -140,11 +140,35 @@ npm run build
 git diff --check
 ```
 
-`lint`는 ESLint, `build`는 Next.js 프로덕션 빌드입니다. `dev`와 `start`는 실행 명령이며 품질 게이트를 대신하지 않습니다. 별도 `test`, `typecheck`, `format` 스크립트는 현재 없으므로 실행 명령으로 적지 않습니다.
+`lint`는 ESLint, `build`는 Next.js 프로덕션 빌드입니다. `dev`와 `start`는 실행 명령이며 품질 게이트를 대신하지 않습니다. 별도 `typecheck`, `format` 스크립트는 없습니다. `npm run test:e2e`는 프로덕션 빌드를 포함하므로 같은 최종 변경 상태에서 성공했다면 빌드 게이트도 충족합니다.
 
-실행 결과나 사용자 동작을 변경하면 관련 테스트를 추가·수정하고 실제로 실행합니다. 동작을 유지하는 리팩터링은 관련 기존 테스트를 실행합니다. 테스트 프레임워크는 아직 없으므로 첫 기능 작업 전에 도입 범위와 대안을 사용자와 정합니다. 테스트가 필요한 변경에서 이를 수행할 수 없다면 `BLOCKED`로 남기며 lint·build 성공을 테스트 성공으로 대체하지 않습니다.
+실행 결과나 사용자 동작을 변경하면 관련 테스트를 추가·수정하고 실제로 실행합니다. 동작을 유지하는 리팩터링은 관련 기존 테스트를 실행합니다. 필요한 테스트를 수행할 수 없다면 `BLOCKED`로 남기며 lint·build 성공을 테스트 성공으로 대체하지 않습니다. 수동 검증으로 대체하기로 명시적으로 합의한 경우에는 합의 범위와 재현 절차를 PR에 기록합니다.
 
-테스트 환경을 도입한 뒤에는 이 절에 실제 명령과 적용 범위를 추가합니다. 수동 검증으로 대체하기로 명시적으로 합의한 경우에는 합의 범위와 재현 절차를 PR에 기록합니다.
+#### 로컬 테스트 환경
+
+현재 실행 기준은 Node.js 24와 npm입니다. 새 체크아웃에서는 다음 명령으로 의존성과 Chromium을 준비합니다.
+
+```bash
+npm ci
+npx playwright install chromium
+```
+
+| 명령 | 역할과 적용 범위 |
+| --- | --- |
+| `npm test` | Vitest 단위·컴포넌트 테스트를 한 번 실행; 계산·검증·훅·컴포넌트 변경에 적용 |
+| `npm run test:watch` | 개발 중 Vitest 변경 감시 |
+| `npm run test:e2e` | 프로덕션 빌드 후 Chromium으로 전체 흐름 검증; 페이지·라우팅·서버 통합 동작 변경에 적용 |
+| `npm run tokens:generate` | 디자인 토큰 CSS 생성; dev·build 전 자동 실행 |
+| `npm run tokens:check` | 생성된 디자인 토큰 CSS와 정본의 일치 검증 |
+| `npm run tokens:test` | 기존 디자인 토큰 검증 스크립트 실행 |
+
+테스트 도구·공통 실행 설정·의존성 변경에서는 lint, 프로덕션 빌드, Vitest와 E2E를 모두 실행합니다. 디자인 토큰 관련 변경에서는 기존 `tokens:check`와 `tokens:test`도 실행합니다. 생성 CSS가 없는 새 체크아웃은 먼저 `tokens:generate`를 실행하거나 빌드한 뒤 `tokens:check`를 실행합니다.
+
+Vitest는 `src/**/*.test.{ts,tsx}`만 수집하며 jsdom, React Testing Library, DOM matcher와 테스트 종료 후 cleanup을 사용합니다. 테스트 API는 명시적으로 import하고 기존 `@/*` 별칭을 사용합니다. DOM 조작 테스트에는 `@testing-library/user-event`를 사용할 수 있습니다. 순수 서버 로직에는 필요에 따라 파일 단위 Node 테스트 환경을 지정합니다. 비동기 서버 컴포넌트의 렌더링은 Vitest에서 직접 검증하지 않고 E2E로 확인합니다. [Next.js Vitest 안내](https://nextjs.org/docs/app/guides/testing/vitest)
+
+Playwright는 `e2e/**/*.spec.ts`를 Chromium에서 실행합니다. `http://127.0.0.1:3100`에 프로덕션 서버를 자동 시작하며 기존 서버를 재사용하지 않습니다. 해당 포트가 사용 중이면 다른 프로세스를 종료하지 않고 테스트가 실패한 원인을 확인합니다. 테스트 종료 시 테스트가 시작한 서버도 정리합니다. [Playwright 서버 설정](https://playwright.dev/docs/test-webserver)
+
+E2E 재시도는 0회이며 실패 시 스크린샷과 trace를 `test-results/`에 보존합니다. HTML 보고서는 `playwright-report/`에 생성되며 `npx playwright show-report`로 확인합니다. 보고서와 도구 산출물은 Git·ESLint에서 제외합니다. CI와 커버리지 기준은 아직 도입하지 않았으며 현재 홈 화면 테스트는 도구 실행 확인용입니다. 커머스 기능 구현 시 해당 기능의 실제 시나리오를 추가합니다.
 
 ### 문서·협업 템플릿만 변경
 
