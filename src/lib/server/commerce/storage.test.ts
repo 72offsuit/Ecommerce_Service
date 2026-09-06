@@ -1,0 +1,257 @@
+// @vitest-environment node
+
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getCart, removeCartItem, saveCartItem } from "./cart";
+import { listProducts, listUsers } from "./catalog";
+import { openDatabase, resolveDatabasePath } from "./database";
+import { initializeDatabase } from "./initialize";
+import type { NewOrder } from "./models";
+import { getOrder, listOrders, saveOrder } from "./orders";
+
+const userA = "test-user-1";
+const userB = "test-user-2";
+const appleId = "dummyjson-16";
+const chickenId = "dummyjson-19";
+
+function orderInput(userId = userA): NewOrder {
+  return {
+    userId,
+    totalKrw: 15700,
+    items: [
+      { productId: appleId, name: "사과", unitPriceKrw: 3900, quantity: 2 },
+      { productId: chickenId, name: "닭고기", unitPriceKrw: 7900, quantity: 1 },
+    ],
+  };
+}
+
+describe("커머스 데이터 저장", () => {
+  let directory: string;
+  let databasePath: string;
+  let db: DatabaseSync;
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), "commerce-storage-"));
+    databasePath = join(directory, "nested", "commerce.sqlite");
+    db = openDatabase(databasePath);
+    initializeDatabase(db);
+  });
+
+  afterEach(() => {
+    db.close();
+    vi.unstubAllEnvs();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("고정 상품 10개와 사용자 3명을 초기화하고 주문 없이 시작한다", () => {
+    const products = listProducts(db);
+
+    expect(products).toHaveLength(10);
+    expect(products.map(({ sourceId, priceKrw }) => [sourceId, priceKrw])).toEqual(
+      expect.arrayContaining([
+        [16, 3900], [17, 15900], [19, 7900], [20, 5900], [21, 1500],
+        [23, 6900], [24, 11900], [25, 1900], [26, 2500], [27, 8900],
+      ]),
+    );
+    for (const product of products) {
+      expect(product.id).toBe(`dummyjson-${product.sourceId}`);
+      expect(product.imageUrl).toMatch(/^https:\/\//);
+      expect(product.sourceUrl).toContain("dummyjson.com");
+      expect(product.name).toMatch(/[가-힣]/);
+    }
+    expect(listUsers(db)).toEqual([
+      { id: userA, name: "테스트 사용자 A" },
+      { id: userB, name: "테스트 사용자 B" },
+      { id: "test-user-3", name: "테스트 사용자 C" },
+    ]);
+    expect(listOrders(db, userA)).toEqual([]);
+    expect(getCart(db, userA)).toEqual([]);
+  });
+
+  it("재초기화해도 기존 기준 데이터와 장바구니, 주문을 보존한다", () => {
+    saveCartItem(db, userA, appleId, 3);
+    const order = saveOrder(db, orderInput());
+    db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
+      .run("변경된 사과", 4500, appleId);
+    db.prepare("UPDATE users SET name = ? WHERE id = ?").run("변경된 사용자", userA);
+
+    initializeDatabase(db);
+    initializeDatabase(db);
+
+    expect(listProducts(db)).toHaveLength(10);
+    expect(listUsers(db)).toHaveLength(3);
+    expect(listProducts(db).find(({ id }) => id === appleId)).toMatchObject({
+      name: "변경된 사과", priceKrw: 4500,
+    });
+    expect(listUsers(db).find(({ id }) => id === userA)?.name).toBe("변경된 사용자");
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 3 }]);
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+  });
+
+  it("누락된 기준 데이터만 복원한다", () => {
+    db.prepare("DELETE FROM products WHERE id = ?").run(appleId);
+    db.prepare("DELETE FROM users WHERE id = ?").run(userA);
+
+    initializeDatabase(db);
+
+    expect(listProducts(db)).toHaveLength(10);
+    expect(listUsers(db)).toHaveLength(3);
+    expect(listProducts(db).find(({ id }) => id === appleId)?.priceKrw).toBe(3900);
+  });
+
+  it("수량을 합산하지 않고 덮어쓰며 사용자별 수정과 삭제를 격리한다", () => {
+    saveCartItem(db, userA, appleId, 2);
+    saveCartItem(db, userB, appleId, 5);
+    saveCartItem(db, userA, appleId, 99);
+
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 99 }]);
+    expect(getCart(db, userB)).toEqual([{ userId: userB, productId: appleId, quantity: 5 }]);
+
+    removeCartItem(db, userA, appleId);
+    removeCartItem(db, userA, appleId);
+
+    expect(getCart(db, userA)).toEqual([]);
+    expect(getCart(db, userB)).toEqual([{ userId: userB, productId: appleId, quantity: 5 }]);
+  });
+
+  it("DB 연결을 다시 열어도 장바구니와 주문 전체를 복원한다", () => {
+    saveCartItem(db, userA, appleId, 1);
+    const order = saveOrder(db, orderInput());
+    db.close();
+
+    db = openDatabase(databasePath);
+
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 1 }]);
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(listOrders(db, userA)).toEqual([order]);
+  });
+
+  it("서버에서 주문 ID와 시각을 생성하고 사용자별 주문 접근을 격리한다", () => {
+    const start = Date.now();
+    const first = saveOrder(db, orderInput());
+    const second = saveOrder(db, orderInput());
+    const other = saveOrder(db, orderInput(userB));
+
+    expect(first.id).not.toBe(second.id);
+    expect(first.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(Date.parse(first.createdAt)).toBeGreaterThanOrEqual(start);
+    expect(Date.parse(first.createdAt)).toBeLessThanOrEqual(Date.now());
+    expect(new Date(first.createdAt).toISOString()).toBe(first.createdAt);
+    expect(first).toMatchObject(orderInput());
+    expect(listOrders(db, userA)).toHaveLength(2);
+    expect(listOrders(db, userB)).toEqual([other]);
+    expect(getOrder(db, userB, first.id)).toBeNull();
+    expect(getOrder(db, userA, "missing-order")).toBeNull();
+  });
+
+  it("주문 당시 상품 이름과 단가를 보존하고 장바구니를 비우지 않는다", () => {
+    saveCartItem(db, userA, appleId, 2);
+    const order = saveOrder(db, orderInput());
+    db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
+      .run("새 사과", 9000, appleId);
+
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 2 }]);
+  });
+
+  it("두 번째 주문 항목 실패 시 주문과 첫 항목을 모두 롤백한다", () => {
+    saveCartItem(db, userA, appleId, 2);
+    const input = orderInput();
+    input.items[1].productId = "missing-product";
+
+    expect(() => saveOrder(db, input)).toThrow();
+    expect(listOrders(db, userA)).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS count FROM order_items").get()?.count).toBe(0);
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 2 }]);
+    expect(saveOrder(db, orderInput()).items).toHaveLength(2);
+  });
+
+  it.each([0, -1, 100, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "잘못된 수량 %s를 장바구니와 주문에 저장하지 않는다",
+    (quantity) => {
+      saveCartItem(db, userA, appleId, 3);
+      expect(() => saveCartItem(db, userA, appleId, quantity)).toThrow();
+      const input = orderInput();
+      input.items[1].quantity = quantity;
+      expect(() => saveOrder(db, input)).toThrow();
+      expect(listOrders(db, userA)).toEqual([]);
+      expect(getCart(db, userA)[0].quantity).toBe(3);
+    },
+  );
+
+  it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "잘못된 금액 %s를 주문 총액과 항목 단가에 저장하지 않는다",
+    (amount) => {
+      expect(() => saveOrder(db, { ...orderInput(), totalKrw: amount })).toThrow();
+      const input = orderInput();
+      input.items[1].unitPriceKrw = amount;
+      expect(() => saveOrder(db, input)).toThrow();
+      expect(listOrders(db, userA)).toEqual([]);
+      expect(() => db.prepare("UPDATE products SET price_krw = ? WHERE id = ?")
+        .run(amount, appleId)).toThrow();
+    },
+  );
+
+  it("0원 주문 스냅샷을 저장한다", () => {
+    const order = saveOrder(db, {
+      userId: userA,
+      totalKrw: 0,
+      items: [{ productId: appleId, name: "사과", unitPriceKrw: 0, quantity: 1 }],
+    });
+
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+  });
+
+  it("존재하지 않는 사용자와 상품 참조 및 빈 주문을 거부한다", () => {
+    expect(() => saveCartItem(db, "missing-user", appleId, 1)).toThrow();
+    expect(() => saveCartItem(db, userA, "missing-product", 1)).toThrow();
+    expect(() => saveOrder(db, orderInput("missing-user"))).toThrow();
+    expect(() => saveOrder(db, { ...orderInput(), items: [] })).toThrow();
+    expect(getCart(db, userA)).toEqual([]);
+    expect(listOrders(db, userA)).toEqual([]);
+  });
+
+  it("기본 경로와 환경변수 경로를 해석하되 파일을 생성하지 않는다", () => {
+    vi.stubEnv("ECOMMERCE_DB_PATH", undefined);
+    expect(resolveDatabasePath()).toBe(resolve("data/ecommerce.sqlite"));
+    const customPath = join(directory, "custom.sqlite");
+    vi.stubEnv("ECOMMERCE_DB_PATH", customPath);
+    expect(resolveDatabasePath()).toBe(customPath);
+    expect(existsSync(customPath)).toBe(false);
+  });
+
+  it("명시한 테스트 DB를 사용하면 환경변수의 개발 DB 파일을 변경하지 않는다", () => {
+    const sentinelPath = join(directory, "development.sqlite");
+    const sentinel = Buffer.from("development database must remain unchanged");
+    writeFileSync(sentinelPath, sentinel);
+    vi.stubEnv("ECOMMERCE_DB_PATH", sentinelPath);
+
+    initializeDatabase(db);
+    saveCartItem(db, userA, appleId, 2);
+    saveOrder(db, orderInput());
+
+    expect(readFileSync(sentinelPath)).toEqual(sentinel);
+  });
+
+  it("새 프로세스에서 모듈 import만 수행하면 DB 파일이 생성되지 않는다", () => {
+    const importDatabasePath = join(directory, "import-only.sqlite");
+    const moduleDirectory = resolve("src/lib/server/commerce");
+    const script = ["database", "initialize", "catalog", "cart", "orders"]
+      .map((name) => `import ${JSON.stringify(pathToFileURL(join(moduleDirectory, `${name}.ts`)).href)};`)
+      .join("\n");
+
+    execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: directory,
+      env: { ...process.env, ECOMMERCE_DB_PATH: importDatabasePath },
+      stdio: "pipe",
+    });
+
+    expect(existsSync(importDatabasePath)).toBe(false);
+    expect(existsSync(join(directory, "data"))).toBe(false);
+  });
+});
