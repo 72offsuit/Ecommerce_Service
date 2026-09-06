@@ -9,7 +9,10 @@
 
   body {
     @apply text-body-md;
+    min-height: 100vh;
     background: var(--ds-colors-background);
     color: var(--ds-colors-text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 }

@@ -1,0 +1,75 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { StoreLink } from "./Controls";
+import { useStorefront } from "./StorefrontProvider";
+import UserMenu from "./UserMenu";
+import styles from "./shell.module.css";
+
+export default function StoreShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { users, state, pending, switchingUserId, error, notice, selectUser } = useStorefront();
+  const quantity = state.cart.items.reduce((sum, item) => sum + item.quantity, 0);
+
+  return (
+    <div className={styles.shell}>
+      <a className={styles.skipLink} href="#store-content">본문으로 건너뛰기</a>
+      <header className={styles.header}>
+        <div className={styles.announcement}>
+          <div className={`${styles.container} ${styles.announcementContent}`}>
+            <p><strong>오늘의 장보기</strong> 필요한 상품을 골라 간편하게 주문해 보세요.</p>
+            <span>배송비 0원 · 모의 주문</span>
+          </div>
+        </div>
+        <div className={`${styles.container} ${styles.headerRow}`}>
+          <StoreLink href="/" disabled={pending} className={styles.brand} aria-label="장보기 홈">
+            장보기<span aria-hidden="true">.</span>
+          </StoreLink>
+          <div className={styles.utilities}>
+            <UserMenu
+              users={users}
+              activeUserId={switchingUserId ?? state.user.id}
+              pending={pending}
+              onSelect={selectUser}
+            />
+            <StoreLink href="/cart" disabled={pending} className={styles.cartLink} aria-label={`장바구니 ${switchingUserId ? "" : `${quantity}개`}`.trim()}>
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 3h2l2 13h12l2-9H6" />
+                <circle cx="9" cy="20" r="1" />
+                <circle cx="18" cy="20" r="1" />
+              </svg>
+              <span>장바구니</span>
+              {!switchingUserId && <span className={styles.cartCount}>{quantity}</span>}
+            </StoreLink>
+          </div>
+        </div>
+        <nav className={`${styles.container} ${styles.navigation}`} aria-label="주요 메뉴">
+          <StoreLink href="/" disabled={pending} aria-current={pathname === "/" ? "page" : undefined}>홈</StoreLink>
+          <StoreLink href="/#all-products" disabled={pending}>전체 상품</StoreLink>
+          <StoreLink href="/cart" disabled={pending} aria-current={pathname === "/cart" ? "page" : undefined}>장바구니</StoreLink>
+        </nav>
+      </header>
+      <main id="store-content" className={`${styles.container} ${styles.content}`}>
+        {pending && <p role="status" className={styles.progress}>{switchingUserId ? "선택한 사용자의 장바구니를 불러오는 중입니다." : "요청을 처리하고 있습니다."}</p>}
+        {error && <p role="alert" className={styles.error}>{error}</p>}
+        {notice && !switchingUserId && (
+          <div role="status" className={styles.notice}>
+            <p>{notice}</p>
+            <StoreLink href="/cart" disabled={pending}>장바구니 보기</StoreLink>
+          </div>
+        )}
+        {!switchingUserId && children}
+      </main>
+      <footer className={styles.footer}>
+        <div className={`${styles.container} ${styles.footerContent}`}>
+          <div className={styles.footerIdentity}>
+            <p className={styles.footerBrand}>장보기<span aria-hidden="true">.</span></p>
+            <p>매일 필요한 상품을 가볍게 담아보세요.</p>
+          </div>
+          <p className={styles.footerNotice}>상품을 담고 모의 주문을 진행하는 구매 테스트 서비스입니다.<br />실제 결제는 진행되지 않습니다.</p>
+        </div>
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,96 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PurchaseProduct } from "@/lib/commerce/types";
+import ShopHome from "./ShopHome";
+
+const storefront = vi.hoisted(() => ({ pending: false, addItem: vi.fn() }));
+
+vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
+
+const products: PurchaseProduct[] = [
+  { id: "dummyjson-16", name: "사과", priceKrw: 3900, imageUrl: "https://example.com/apple.jpg" },
+  { id: "dummyjson-20", name: "닭고기", priceKrw: 8900, imageUrl: "https://example.com/chicken.jpg" },
+  { id: "dummyjson-21", name: "오일", priceKrw: 12900, imageUrl: "https://example.com/oil.jpg" },
+  { id: "dummyjson-23", name: "달걀", priceKrw: 6900, imageUrl: "https://example.com/egg.jpg" },
+  { id: "dummyjson-24", name: "생선", priceKrw: 9900, imageUrl: "https://example.com/fish.jpg" },
+  { id: "dummyjson-25", name: "피망", priceKrw: 2900, imageUrl: "https://example.com/pepper.jpg" },
+  { id: "dummyjson-27", name: "아이스크림", priceKrw: 7900, imageUrl: "https://example.com/icecream.jpg" },
+];
+
+beforeEach(() => {
+  storefront.pending = false;
+  storefront.addItem.mockReset().mockResolvedValue(undefined);
+});
+
+describe("ShopHome", () => {
+  it("히어로에서 추천과 전체 상품으로 이동하고 세 상품 섹션을 순서대로 제공한다", () => {
+    render(<ShopHome products={products} />);
+    expect(screen.getByRole("heading", { level: 1, name: "오늘의 식탁을 채우는 장보기" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "오늘의 추천 만나보기" })).toHaveAttribute("href", "#today-picks");
+    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "#all-products");
+    const picks = screen.getByRole("region", { name: "오늘의 추천" });
+    const again = screen.getByRole("region", { name: "다시 담고 싶은 상품" });
+    const all = screen.getByRole("region", { name: "전체 상품" });
+    expect(picks).toHaveAttribute("id", "today-picks");
+    expect(again).toHaveAttribute("id", "buy-again");
+    expect(all).toHaveAttribute("id", "all-products");
+    expect(picks.compareDocumentPosition(again) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(again.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(again).getByText("샘플 추천", { exact: true })).toBeInTheDocument();
+    expect(within(all).getAllByRole("article")).toHaveLength(products.length);
+  });
+
+  it("추천과 샘플 상품에 기존 단가를 그대로 표시하고 할인 가격을 만들지 않는다", () => {
+    render(<ShopHome products={products} />);
+    for (const name of ["오늘의 추천", "다시 담고 싶은 상품", "전체 상품"]) {
+      const region = screen.getByRole("region", { name });
+      for (const card of within(region).getAllByRole("article")) {
+        const product = products.find((item) => item.name === card.getAttribute("aria-label"));
+        expect(product).toBeDefined();
+        expect(within(card).getByText(`${product!.priceKrw.toLocaleString("ko-KR")}원`, { exact: true })).toBeInTheDocument();
+        expect(card.querySelector("del, s")).toBeNull();
+        expect(within(card).queryByText(/\d+\s*%/)).not.toBeInTheDocument();
+      }
+    }
+  });
+
+  it.each(["오늘의 추천", "다시 담고 싶은 상품", "전체 상품"])("%s에서 선택한 상품을 정확한 ID로 담는다", async (name) => {
+    const user = userEvent.setup();
+    render(<ShopHome products={products} />);
+    const region = screen.getByRole("region", { name });
+    const card = within(region).getAllByRole("article")[0];
+    const product = products.find((item) => item.name === card.getAttribute("aria-label"))!;
+    expect(within(card).getByRole("link", { name: `${product.name} 상세 보기` })).toHaveAttribute("href", `/products/${product.id}`);
+    await user.click(within(card).getByRole("button", { name: `${product.name} 담기` }));
+    expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith(product.id);
+  });
+
+  it("처리 중 모든 상품 섹션에서 담기를 비활성화한다", () => {
+    storefront.pending = true;
+    render(<ShopHome products={products} />);
+    for (const name of ["오늘의 추천", "다시 담고 싶은 상품", "전체 상품"]) {
+      const buttons = within(screen.getByRole("region", { name })).getAllByRole("button");
+      expect(buttons.length).toBeGreaterThan(0);
+      buttons.forEach((button) => expect(button).toBeDisabled());
+    }
+  });
+
+  it("고정 추천 ID가 없어도 실제 전달된 상품으로 추천을 채운다", () => {
+    const fallbackProducts = products.slice(0, 2).map((product, index) => ({ ...product, id: `fallback-${index}` }));
+    render(<ShopHome products={fallbackProducts} />);
+    for (const name of ["오늘의 추천", "다시 담고 싶은 상품"]) {
+      const region = screen.getByRole("region", { name });
+      expect(within(region).getAllByRole("article")).toHaveLength(2);
+      expect(within(region).getByRole("link", { name: "사과 상세 보기" })).toHaveAttribute("href", "/products/fallback-0");
+    }
+  });
+
+  it("상품이 없으면 기존 빈 목록 안내와 홈 탐색을 유지한다", () => {
+    render(<ShopHome products={[]} />);
+    expect(screen.getByRole("heading", { level: 1, name: "오늘의 식탁을 채우는 장보기" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "#all-products");
+    expect(within(screen.getByRole("region", { name: "전체 상품" })).getByText("표시할 상품이 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  });
+});

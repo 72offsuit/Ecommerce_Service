@@ -1,0 +1,80 @@
+"use client";
+
+import { formatWon } from "@/lib/commerce/format";
+import { ActionButton, StoreLink } from "./Controls";
+import PurchaseSteps from "./PurchaseSteps";
+import { useStorefront } from "./StorefrontProvider";
+import styles from "./flow.module.css";
+
+export default function CheckoutPage() {
+  const { state, pending, switchingUserId, placeOrder } = useStorefront();
+  const { user, cart } = state;
+
+  return (
+    <section className={styles.page}>
+      <div className={styles.heading}>
+        <h1>주문 확인</h1>
+        <PurchaseSteps current="checkout" />
+      </div>
+      {switchingUserId ? (
+        <p className={styles.empty}>선택한 사용자의 주문 정보를 불러오고 있습니다.</p>
+      ) : cart.items.length === 0 ? (
+        <div className={styles.empty}>
+          <p>주문할 상품이 없습니다.</p>
+          <p className={styles.muted}>장바구니에 상품을 담은 후 다시 확인해 주세요.</p>
+          <StoreLink href="/" variant="primary">상품 둘러보기</StoreLink>
+        </div>
+      ) : (
+        <div className={styles.columns} aria-busy={pending}>
+          <div className={styles.checkoutContent}>
+            <section>
+              <div className={styles.sectionHeading}>
+                <h2>주문 상품</h2>
+                <span className={styles.muted}>상품 {cart.items.length}종</span>
+              </div>
+              <div>
+                {cart.items.map((item) => (
+                  <article key={item.productId} aria-label={`${item.name} 주문 상품`} className={styles.orderItem}>
+                    <div className={styles.itemInfo}>
+                      <h3>{item.name}</h3>
+                      <p className={styles.muted}>{formatWon(item.unitPriceKrw)} / 개</p>
+                    </div>
+                    <p>{item.quantity}개</p>
+                    <p className={styles.itemPrice}>{formatWon(item.lineTotalKrw)}</p>
+                  </article>
+                ))}
+              </div>
+              <div className={styles.editCart}>
+                {pending ? <ActionButton variant="secondary" disabled>장바구니 수정하기</ActionButton> : <StoreLink href="/cart" variant="secondary">장바구니 수정하기</StoreLink>}
+              </div>
+            </section>
+            <section>
+              <div className={styles.sectionHeading}><h2>주문자 정보</h2></div>
+              <dl className={styles.details}><div><dt>테스트 사용자</dt><dd>{user.name}</dd></div></dl>
+            </section>
+            <section>
+              <div className={styles.sectionHeading}><h2>배송 및 결제 안내</h2></div>
+              <dl className={styles.details}>
+                <div><dt>배송비</dt><dd>무료배송</dd></div>
+                <div><dt>배송지</dt><dd>모의 주문으로 배송지를 입력하지 않습니다.</dd></div>
+                <div><dt>결제 방식</dt><dd>모의 결제 · 실제 결제가 이루어지지 않습니다.</dd></div>
+              </dl>
+            </section>
+          </div>
+          <aside className={styles.summary} aria-label="주문 금액 요약">
+            <h2>결제 금액</h2>
+            <dl className={styles.amounts}>
+              <div><dt>상품 금액</dt><dd>{formatWon(cart.subtotalKrw)}</dd></div>
+              <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
+              <div className={styles.total}><dt>총 주문 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
+            </dl>
+            <ActionButton disabled={pending} onClick={() => { void placeOrder(); }}>
+              {pending ? "주문을 처리하고 있습니다" : "모의 주문하기"}
+            </ActionButton>
+            <p className={styles.muted}>상품과 수량을 확인해 주세요. 주문이 완료되면 장바구니가 비워집니다.</p>
+          </aside>
+        </div>
+      )}
+    </section>
+  );
+}
