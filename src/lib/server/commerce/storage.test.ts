@@ -207,6 +207,31 @@ describe("커머스 데이터 저장", () => {
     expect(getOrder(db, userA, order.id)).toEqual(order);
   });
 
+  it("외부 트랜잭션에서 저장한 주문은 외부 롤백과 함께 취소된다", () => {
+    db.exec("BEGIN IMMEDIATE");
+    const order = saveOrder(db, orderInput());
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+    db.exec("ROLLBACK");
+
+    expect(listOrders(db, userA)).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS count FROM order_items").get()?.count).toBe(0);
+  });
+
+  it("중첩 주문 저장 실패는 외부 트랜잭션의 앞선 변경을 취소하지 않는다", () => {
+    db.exec("BEGIN IMMEDIATE");
+    saveCartItem(db, userA, appleId, 4);
+    const input = orderInput();
+    input.items[1].productId = "missing-product";
+
+    expect(() => saveOrder(db, input)).toThrow();
+    expect(listOrders(db, userA)).toEqual([]);
+    expect(getCart(db, userA)[0].quantity).toBe(4);
+    db.exec("COMMIT");
+
+    expect(getCart(db, userA)[0].quantity).toBe(4);
+    expect(saveOrder(db, orderInput()).items).toHaveLength(2);
+  });
+
   it("존재하지 않는 사용자와 상품 참조 및 빈 주문을 거부한다", () => {
     expect(() => saveCartItem(db, "missing-user", appleId, 1)).toThrow();
     expect(() => saveCartItem(db, userA, "missing-product", 1)).toThrow();

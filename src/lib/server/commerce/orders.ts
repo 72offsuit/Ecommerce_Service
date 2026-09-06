@@ -44,7 +44,7 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
 
   const id = randomUUID();
   const createdAt = new Date().toISOString();
-  db.exec("BEGIN");
+  db.exec("SAVEPOINT save_order");
 
   try {
     db.prepare(`
@@ -60,10 +60,11 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
     }
 
     const order = getOrder(db, input.userId, id)!;
-    db.exec("COMMIT");
+    db.exec("RELEASE save_order");
     return order;
   } catch (error) {
-    db.exec("ROLLBACK");
+    db.exec("ROLLBACK TO save_order");
+    db.exec("RELEASE save_order");
     throw error;
   }
 }

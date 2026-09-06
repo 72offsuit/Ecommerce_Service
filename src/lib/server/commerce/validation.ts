@@ -1,0 +1,34 @@
+import type { DatabaseSync } from "node:sqlite";
+import { listProducts, listUsers } from "./catalog.ts";
+import { CommerceError } from "./errors.ts";
+import type { Product, TestUser } from "./models.ts";
+import { MAX_ITEM_QUANTITY, MIN_ITEM_QUANTITY } from "./quantity.ts";
+
+export function assertUser(db: DatabaseSync, userId: string): TestUser {
+  const user = listUsers(db).find(({ id }) => id === userId);
+  if (!user) {
+    throw new CommerceError("테스트 사용자를 다시 선택해 주세요.");
+  }
+  return user;
+}
+
+export function assertProduct(db: DatabaseSync, productId: string): Product {
+  const product = listProducts(db).find(({ id }) => id === productId);
+  if (!product) {
+    throw new CommerceError("상품을 찾을 수 없습니다.");
+  }
+  return product;
+}
+
+export function assertQuantity(quantity: number): void {
+  if (!Number.isInteger(quantity) || quantity < MIN_ITEM_QUANTITY || quantity > MAX_ITEM_QUANTITY) {
+    throw new CommerceError(`수량은 ${MIN_ITEM_QUANTITY}~${MAX_ITEM_QUANTITY}개의 정수로 입력해 주세요.`);
+  }
+}
+
+export function assertAmount(amount: number): number {
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new CommerceError("계산할 수 있는 주문 금액 범위를 초과했습니다.");
+  }
+  return amount;
+}

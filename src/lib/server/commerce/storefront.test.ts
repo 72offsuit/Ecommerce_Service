@@ -1,0 +1,128 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getCart } from "./cart";
+import { listOrders } from "./orders";
+import { addToCart, checkout } from "./purchase";
+import { withCommerceDatabase } from "./runtime";
+import { getOrderForUser, getProduct, getProducts, getStorefrontData } from "./storefront";
+
+const userA = "test-user-1";
+const userB = "test-user-2";
+const appleId = "dummyjson-16";
+const chickenId = "dummyjson-19";
+
+function expectPlainSerializable(value: unknown): void {
+  expect(JSON.parse(JSON.stringify(value))).toEqual(value);
+  if (value === null || typeof value !== "object") {
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach(expectPlainSerializable);
+    return;
+  }
+  expect(Object.getPrototypeOf(value)).toBe(Object.prototype);
+  Object.values(value).forEach(expectPlainSerializable);
+}
+
+describe("스토어 페이지 조회", () => {
+  let directory: string;
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), "commerce-storefront-"));
+    vi.stubEnv("ECOMMERCE_DB_PATH", join(directory, "commerce.sqlite"));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("사용자와 장바구니의 모든 중첩 객체를 일반 객체로 반환한다", () => {
+    withCommerceDatabase((db) => addToCart(db, userA, appleId, 2));
+    const data = getStorefrontData(userA);
+
+    expect(data.users).toHaveLength(3);
+    expect(data.initialState).toMatchObject({
+      user: { id: userA, name: "테스트 사용자 A" },
+      cart: {
+        items: [{ productId: appleId, quantity: 2, lineTotalKrw: 7800 }],
+        subtotalKrw: 7800,
+        shippingKrw: 0,
+        totalKrw: 7800,
+      },
+    });
+    expectPlainSerializable(data);
+  });
+
+  it("쿠키가 없거나 오래된 사용자 ID이면 첫 사용자를 선택하며 사용자별 장바구니를 구분한다", () => {
+    withCommerceDatabase((db) => {
+      addToCart(db, userA, appleId, 1);
+      addToCart(db, userB, chickenId, 2);
+    });
+
+    expect(getStorefrontData().initialState.user.id).toBe(userA);
+    expect(getStorefrontData("old-user").initialState).toMatchObject({
+      user: { id: userA }, cart: { totalKrw: 3900 },
+    });
+    expect(getStorefrontData(userB).initialState).toMatchObject({
+      user: { id: userB }, cart: { totalKrw: 15800 },
+    });
+  });
+
+  it("상품 목록과 상세에 화면용 필드만 반환하며 없는 상품은 null이다", () => {
+    const products = getProducts();
+    expect(products).toHaveLength(10);
+    for (const product of products) {
+      expect(Object.keys(product).sort()).toEqual(["id", "imageUrl", "name", "priceKrw"]);
+    }
+    expectPlainSerializable(products);
+    expect(getProduct(appleId)).toEqual(products.find(({ id }) => id === appleId));
+    expectPlainSerializable(getProduct(appleId));
+    expect(getProduct("missing-product")).toBeNull();
+  });
+
+  it("선택한 사용자의 주문만 반환하고 다른 사용자 또는 없는 주문은 null이다", () => {
+    const order = withCommerceDatabase((db) => {
+      addToCart(db, userA, appleId, 1);
+      return checkout(db, userA);
+    });
+
+    expect(getOrderForUser(userA, order.id)).toEqual(order);
+    expect(getOrderForUser(undefined, order.id)).toEqual(order);
+    expect(getOrderForUser("old-user", order.id)).toEqual(order);
+    expect(getOrderForUser(userB, order.id)).toBeNull();
+    expect(getOrderForUser(userA, "missing-order")).toBeNull();
+    expectPlainSerializable(getOrderForUser(userA, order.id));
+  });
+
+  it("조회 시 기존 데이터와 주문 당시 상품 이름 및 가격을 보존한다", () => {
+    const order = withCommerceDatabase((db) => {
+      addToCart(db, userA, appleId, 2);
+      addToCart(db, userB, chickenId, 3);
+      return checkout(db, userA);
+    });
+    withCommerceDatabase((db) => {
+      db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
+        .run("변경된 사과", 9000, appleId);
+      db.prepare("UPDATE users SET name = ? WHERE id = ?").run("변경된 사용자", userB);
+    });
+
+    expect(getProduct(appleId)).toMatchObject({ name: "변경된 사과", priceKrw: 9000 });
+    expect(getProducts()).toHaveLength(10);
+    expect(getStorefrontData(userB).initialState).toMatchObject({
+      user: { id: userB, name: "변경된 사용자" },
+      cart: { items: [{ productId: chickenId, quantity: 3 }], totalKrw: 23700 },
+    });
+    expect(getOrderForUser(userA, order.id)).toEqual(order);
+    expect(getOrderForUser(userA, order.id)?.items[0]).toMatchObject({
+      name: "사과", unitPriceKrw: 3900, quantity: 2,
+    });
+    withCommerceDatabase((db) => {
+      expect(getCart(db, userA)).toEqual([]);
+      expect(getCart(db, userB)).toEqual([{ userId: userB, productId: chickenId, quantity: 3 }]);
+      expect(listOrders(db, userA)).toEqual([order]);
+    });
+  });
+});

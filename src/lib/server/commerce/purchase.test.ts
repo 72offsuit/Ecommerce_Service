@@ -1,0 +1,189 @@
+// @vitest-environment node
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getCart, saveCartItem } from "./cart";
+import { openDatabase } from "./database";
+import { CommerceError } from "./errors";
+import { initializeDatabase } from "./initialize";
+import { getOrder, listOrders } from "./orders";
+import { addToCart, checkout, getCartSummary, removeFromCart, updateCartQuantity } from "./purchase";
+import { assertUser } from "./validation";
+
+const userA = "test-user-1";
+const userB = "test-user-2";
+const appleId = "dummyjson-16";
+const chickenId = "dummyjson-19";
+
+describe("서버 구매 규칙", () => {
+  let directory: string;
+  let databasePath: string;
+  let db: DatabaseSync;
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), "commerce-purchase-"));
+    databasePath = join(directory, "commerce.sqlite");
+    db = openDatabase(databasePath);
+    initializeDatabase(db);
+  });
+
+  afterEach(() => {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("서버 상품 단가로 항목과 전체 합계를 계산하고 배송비는 0원이다", () => {
+    addToCart(db, userA, appleId, 2);
+    const cart = addToCart(db, userA, chickenId, 1);
+
+    expect(cart).toEqual({
+      items: [
+        { productId: appleId, name: "사과", unitPriceKrw: 3900, quantity: 2, lineTotalKrw: 7800 },
+        { productId: chickenId, name: "닭고기", unitPriceKrw: 7900, quantity: 1, lineTotalKrw: 7900 },
+      ],
+      subtotalKrw: 15700,
+      shippingKrw: 0,
+      totalKrw: 15700,
+    });
+  });
+
+  it("반복 담기는 합산하고 사용자별 수정과 삭제를 격리한다", () => {
+    addToCart(db, userA, appleId, 1);
+    addToCart(db, userB, appleId, 5);
+    expect(addToCart(db, userA, appleId, 2).items[0].quantity).toBe(3);
+    expect(updateCartQuantity(db, userA, appleId, 99).items[0].quantity).toBe(99);
+    expect(updateCartQuantity(db, userA, appleId, 1).items[0].quantity).toBe(1);
+    expect(removeFromCart(db, userA, appleId).items).toEqual([]);
+    expect(removeFromCart(db, userA, appleId).totalKrw).toBe(0);
+    expect(getCartSummary(db, userB).items[0].quantity).toBe(5);
+  });
+
+  it("합산 수량이 99개를 초과하면 기존 수량을 유지한다", () => {
+    addToCart(db, userA, appleId, 98);
+    expect(addToCart(db, userA, appleId, 1).items[0].quantity).toBe(99);
+    expect(() => addToCart(db, userA, appleId, 1)).toThrow(CommerceError);
+    expect(getCart(db, userA)[0].quantity).toBe(99);
+    expect(updateCartQuantity(db, userA, appleId, 1).items[0].quantity).toBe(1);
+  });
+
+  it.each([0, -1, 100, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    "수량 %s를 담기와 변경에서 거부하고 기존 수량을 유지한다",
+    (quantity) => {
+      addToCart(db, userA, appleId, 3);
+      expect(() => addToCart(db, userA, appleId, quantity)).toThrow(CommerceError);
+      expect(() => updateCartQuantity(db, userA, appleId, quantity)).toThrow(CommerceError);
+      expect(getCart(db, userA)[0].quantity).toBe(3);
+    },
+  );
+
+  it("없는 사용자와 상품 및 담기지 않은 항목의 수량 변경을 거부한다", () => {
+    expect(assertUser(db, userA)).toEqual({ id: userA, name: "테스트 사용자 A" });
+    expect(() => getCartSummary(db, "missing-user")).toThrow(CommerceError);
+    expect(() => checkout(db, "missing-user")).toThrow(CommerceError);
+    for (const mutate of [addToCart, updateCartQuantity]) {
+      expect(() => mutate(db, "missing-user", appleId, 1)).toThrow(CommerceError);
+      expect(() => mutate(db, userA, "missing-product", 1)).toThrow(CommerceError);
+    }
+    expect(() => removeFromCart(db, "missing-user", appleId)).toThrow(CommerceError);
+    expect(() => removeFromCart(db, userA, "missing-product")).toThrow(CommerceError);
+    expect(() => updateCartQuantity(db, userA, appleId, 1)).toThrow(CommerceError);
+    expect(getCart(db, userA)).toEqual([]);
+  });
+
+  it("빈 장바구니 주문을 거부하고 주문을 남기지 않는다", () => {
+    expect(() => checkout(db, userA)).toThrow("장바구니에 상품을 담아 주세요.");
+    expect(listOrders(db, userA)).toEqual([]);
+  });
+
+  it("주문 시점의 이름과 단가를 저장하고 해당 사용자 장바구니만 비운다", () => {
+    addToCart(db, userA, appleId, 2);
+    addToCart(db, userB, chickenId, 1);
+    db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
+      .run("새 사과", 4500, appleId);
+    const order = checkout(db, userA);
+
+    expect(order).toMatchObject({
+      userId: userA,
+      totalKrw: 9000,
+      items: [{ productId: appleId, name: "새 사과", unitPriceKrw: 4500, quantity: 2 }],
+    });
+    expect(order.id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(new Date(order.createdAt).toISOString()).toBe(order.createdAt);
+    expect(getCart(db, userA)).toEqual([]);
+    expect(getCart(db, userB)[0].quantity).toBe(1);
+    expect(listOrders(db, userB)).toEqual([]);
+    expect(getOrder(db, userB, order.id)).toBeNull();
+
+    db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
+      .run("또 바뀐 사과", 5000, appleId);
+    db.close();
+    db = openDatabase(databasePath);
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(getCart(db, userA)).toEqual([]);
+    expect(getCart(db, userB)[0].quantity).toBe(1);
+  });
+
+  it("0원 상품도 구매한다", () => {
+    db.prepare("UPDATE products SET price_krw = 0 WHERE id = ?").run(appleId);
+    expect(addToCart(db, userA, appleId, 1).totalKrw).toBe(0);
+    expect(checkout(db, userA).totalKrw).toBe(0);
+    expect(getCart(db, userA)).toEqual([]);
+  });
+
+  it("단가와 수량의 곱이 안전한 정수 범위를 넘으면 수량 변경과 주문을 거부한다", () => {
+    db.prepare("UPDATE products SET price_krw = ? WHERE id = ?")
+      .run(Number.MAX_SAFE_INTEGER, appleId);
+    addToCart(db, userA, appleId, 1);
+    expect(() => addToCart(db, userA, appleId, 1)).toThrow(CommerceError);
+    expect(() => updateCartQuantity(db, userA, appleId, 2)).toThrow(CommerceError);
+    expect(getCart(db, userA)[0].quantity).toBe(1);
+
+    saveCartItem(db, userA, appleId, 2);
+    expect(() => checkout(db, userA)).toThrow(CommerceError);
+    expect(getCart(db, userA)[0].quantity).toBe(2);
+    expect(listOrders(db, userA)).toEqual([]);
+  });
+
+  it("개별 항목은 유효해도 전체 합계가 안전한 정수 범위를 넘으면 변경과 주문을 거부한다", () => {
+    db.prepare("UPDATE products SET price_krw = ? WHERE id = ?")
+      .run(Number.MAX_SAFE_INTEGER, appleId);
+    addToCart(db, userA, appleId, 1);
+    expect(() => addToCart(db, userA, chickenId, 1)).toThrow(CommerceError);
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 1 }]);
+
+    saveCartItem(db, userA, chickenId, 1);
+    expect(() => checkout(db, userA)).toThrow(CommerceError);
+    expect(getCart(db, userA)).toHaveLength(2);
+    expect(listOrders(db, userA)).toEqual([]);
+  });
+
+  it.each(["order_item", "cart_clear"])(
+    "%s 실패 시 주문 전체를 롤백하고 장바구니를 보존하며 재시도할 수 있다",
+    (failure) => {
+      addToCart(db, userA, appleId, 2);
+      addToCart(db, userA, chickenId, 1);
+      addToCart(db, userB, appleId, 5);
+      const originalCart = getCart(db, userA);
+      const trigger = failure === "order_item"
+        ? `BEFORE INSERT ON order_items WHEN NEW.product_id = '${chickenId}'`
+        : `BEFORE DELETE ON cart_items WHEN OLD.product_id = '${chickenId}'`;
+      db.exec(`CREATE TEMP TRIGGER fail_purchase ${trigger}
+        BEGIN SELECT RAISE(ABORT, 'purchase test failure'); END`);
+
+      expect(() => checkout(db, userA)).toThrow("purchase test failure");
+      expect(listOrders(db, userA)).toEqual([]);
+      expect(db.prepare("SELECT COUNT(*) AS count FROM order_items").get()?.count).toBe(0);
+      expect(getCart(db, userA)).toEqual(originalCart);
+      expect(getCart(db, userB)[0].quantity).toBe(5);
+
+      db.exec("DROP TRIGGER fail_purchase");
+      const order = checkout(db, userA);
+      expect(getOrder(db, userA, order.id)).toEqual(order);
+      expect(order.totalKrw).toBe(15700);
+      expect(getCart(db, userA)).toEqual([]);
+    },
+  );
+});
