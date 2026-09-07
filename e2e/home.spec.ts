@@ -6,11 +6,12 @@ import { listProducts } from "../src/lib/server/commerce/catalog";
 
 const userA = "test-user-1";
 const userB = "test-user-2";
+const userC = "test-user-3";
 
 test.beforeEach(async ({ page }, testInfo) => {
   const db = openDatabase(testInfo.config.metadata.databasePath);
   try {
-    db.exec("DELETE FROM order_items; DELETE FROM orders; DELETE FROM cart_items;");
+    db.exec("DELETE FROM order_coupon_snapshots; DELETE FROM order_items; DELETE FROM orders; DELETE FROM cart_coupons; DELETE FROM cart_items;");
   } finally {
     db.close();
   }
@@ -50,6 +51,7 @@ test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역�
   await expect(page.getByRole("heading", { name: "주문 확인", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "사과 수량 늘리기" })).toHaveCount(0);
   await expect(page.getByRole("article", { name: "사과 주문 상품" })).toContainText("2개");
+  await expect(page.getByText("사용 가능한 쿠폰이 없습니다.", { exact: true })).toBeVisible();
   const db = openDatabase(testInfo.config.metadata.databasePath);
   let orderId: string;
   try {
@@ -116,6 +118,73 @@ test("사용자별 장바구니와 선택을 페이지 이동·새로고침·뒤
   await page.reload();
   await expect(userMenu).toHaveAccessibleName("테스트 사용자 변경, 현재 테스트 사용자 A");
   await expect(page.getByRole("article", { name: "사과 장바구니" })).toBeVisible();
+});
+
+test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 내역에서 할인을 복원한다", async ({ page }, testInfo) => {
+  await page.goto("/");
+  const userMenu = page.getByRole("button", { name: /테스트 사용자 변경/ });
+  await userMenu.click();
+  await page.getByRole("menuitemradio", { name: "테스트 사용자 B", exact: true }).click();
+
+  const allProducts = page.getByRole("region", { name: "전체 상품", exact: true });
+  await allProducts.getByRole("button", { name: "사과 담기", exact: true }).click();
+  await page.getByRole("link", { name: "장바구니 1개", exact: true }).click();
+  await page.getByRole("link", { name: "주문 확인하기" }).click();
+
+  const fixedCoupon = page.getByRole("radio", { name: "3,000원 할인 쿠폰, 3,000원 할인" });
+  await fixedCoupon.click();
+  const checkoutSummary = page.getByRole("complementary", { name: "주문 금액 요약" });
+  await expect(checkoutSummary.getByText("-3,000원", { exact: true })).toBeVisible();
+  await expect(checkoutSummary.getByText("900원", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(fixedCoupon).toBeChecked();
+  await page.getByRole("button", { name: "모의 주문하기" }).click();
+
+  const fixedReceipt = page.getByRole("complementary", { name: "완료된 주문 정보" });
+  await expect(fixedReceipt.getByText("3,000원 할인 쿠폰", { exact: true })).toBeVisible();
+  await expect(fixedReceipt.getByText("-3,000원", { exact: true })).toBeVisible();
+  await expect(fixedReceipt.getByText("900원", { exact: true })).toBeVisible();
+
+  let db = openDatabase(testInfo.config.metadata.databasePath);
+  try {
+    expect(listOrders(db, userB)[0]).toMatchObject({
+      subtotalKrw: 3900,
+      discountKrw: 3000,
+      totalKrw: 900,
+      coupon: { id: "fixed-3000" },
+    });
+  } finally {
+    db.close();
+  }
+
+  await userMenu.click();
+  await page.getByRole("menuitemradio", { name: "테스트 사용자 C", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await allProducts.getByRole("button", { name: "사과 담기", exact: true }).click();
+  await page.getByRole("link", { name: "장바구니 1개", exact: true }).click();
+  await page.getByRole("link", { name: "주문 확인하기" }).click();
+  await page.getByRole("radio", { name: "10% 할인 쿠폰, 10% 할인" }).click();
+
+  const rateSummary = page.getByRole("complementary", { name: "주문 금액 요약" });
+  await expect(rateSummary.getByText("-390원", { exact: true })).toBeVisible();
+  await expect(rateSummary.getByText("3,510원", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "모의 주문하기" }).click();
+  const rateReceipt = page.getByRole("complementary", { name: "완료된 주문 정보" });
+  await expect(rateReceipt.getByText("10% 할인 쿠폰", { exact: true })).toBeVisible();
+  await expect(rateReceipt.getByText("-390원", { exact: true })).toBeVisible();
+  await expect(rateReceipt.getByText("3,510원", { exact: true })).toBeVisible();
+
+  db = openDatabase(testInfo.config.metadata.databasePath);
+  try {
+    expect(listOrders(db, userC)[0]).toMatchObject({
+      subtotalKrw: 3900,
+      discountKrw: 390,
+      totalKrw: 3510,
+      coupon: { id: "rate-10" },
+    });
+  } finally {
+    db.close();
+  }
 });
 
 test("없는 상품·주문과 빈 장바구니의 주문을 안내한다", async ({ page }) => {
