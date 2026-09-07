@@ -15,6 +15,7 @@ type StorefrontContextValue = {
   addItem: (productId: string, quantity?: number) => Promise<void>;
   setQuantity: (productId: string, quantity: number) => Promise<void>;
   removeItem: (productId: string) => Promise<void>;
+  setCoupon: (couponId: string | null) => Promise<void>;
   placeOrder: () => Promise<void>;
 };
 
@@ -91,6 +92,7 @@ export default function StorefrontProvider({ children, users, initialState, acti
       addItem: (productId, quantity = 1) => run(() => actions.addItem(productId, quantity), { notice: "상품을 장바구니에 담았습니다." }),
       setQuantity: (productId, quantity) => run(() => actions.setQuantity(productId, quantity)),
       removeItem: (productId) => run(() => actions.removeItem(productId)),
+      setCoupon: (couponId) => run(() => actions.setCoupon(couponId)),
       placeOrder: () => run(actions.checkout, { checkout: true }),
     }}>
       {children}

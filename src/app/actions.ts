@@ -2,7 +2,8 @@
 
 import { cookies } from "next/headers";
 import type { DatabaseSync } from "node:sqlite";
-import type { PurchaseActionResult, TestUser } from "@/lib/commerce/types";
+import type { PurchaseActionResult, PurchaseState, TestUser } from "@/lib/commerce/types";
+import { listCouponsForUser, setCartCoupon } from "@/lib/server/commerce/coupons";
 import { CommerceError } from "@/lib/server/commerce/errors";
 import {
   addToCart,
@@ -14,6 +15,14 @@ import {
 import { withCommerceDatabase } from "@/lib/server/commerce/runtime";
 import { getSelectedUser, SELECTED_USER_COOKIE } from "@/lib/server/commerce/selection";
 import { assertUser } from "@/lib/server/commerce/validation";
+
+function getPurchaseState(
+  db: DatabaseSync,
+  user: TestUser,
+  cart = getCartSummary(db, user.id),
+): PurchaseState {
+  return { user, coupons: listCouponsForUser(db, user.id), cart };
+}
 
 function actionFailure(error: unknown): PurchaseActionResult {
   return {
@@ -42,7 +51,7 @@ export async function selectUserAction(userId: string): Promise<PurchaseActionRe
     const cookieStore = await cookies();
     const state = withCommerceDatabase((db) => {
       const user = assertUser(db, userId);
-      return { user, cart: getCartSummary(db, user.id) };
+      return getPurchaseState(db, user);
     });
 
     cookieStore.set(SELECTED_USER_COOKIE, state.user.id, {
@@ -61,7 +70,7 @@ export async function selectUserAction(userId: string): Promise<PurchaseActionRe
 export async function addItemAction(productId: string, quantity = 1): Promise<PurchaseActionResult> {
   return runPurchaseAction((db, user) => ({
     ok: true,
-    state: { user, cart: addToCart(db, user.id, productId, quantity) },
+    state: getPurchaseState(db, user, addToCart(db, user.id, productId, quantity)),
   }));
 }
 
@@ -71,15 +80,22 @@ export async function setQuantityAction(
 ): Promise<PurchaseActionResult> {
   return runPurchaseAction((db, user) => ({
     ok: true,
-    state: { user, cart: updateCartQuantity(db, user.id, productId, quantity) },
+    state: getPurchaseState(db, user, updateCartQuantity(db, user.id, productId, quantity)),
   }));
 }
 
 export async function removeItemAction(productId: string): Promise<PurchaseActionResult> {
   return runPurchaseAction((db, user) => ({
     ok: true,
-    state: { user, cart: removeFromCart(db, user.id, productId) },
+    state: getPurchaseState(db, user, removeFromCart(db, user.id, productId)),
   }));
+}
+
+export async function setCouponAction(couponId: string | null): Promise<PurchaseActionResult> {
+  return runPurchaseAction((db, user) => {
+    setCartCoupon(db, user.id, couponId);
+    return { ok: true, state: getPurchaseState(db, user) };
+  });
 }
 
 export async function checkoutAction(): Promise<PurchaseActionResult> {
@@ -88,7 +104,7 @@ export async function checkoutAction(): Promise<PurchaseActionResult> {
 
     return {
       ok: true,
-      state: { user, cart: getCartSummary(db, user.id) },
+      state: getPurchaseState(db, user),
       order: { id, createdAt, totalKrw },
     };
   });

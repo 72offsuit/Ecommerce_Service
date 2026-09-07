@@ -64,8 +64,9 @@ export default function CartPage() {
             <h2>주문 예상 금액</h2>
             <dl className={styles.amounts}>
               <div><dt>상품 금액</dt><dd>{formatWon(cart.subtotalKrw)}</dd></div>
+              <div><dt>쿠폰 할인</dt><dd>{cart.discountKrw > 0 ? `-${formatWon(cart.discountKrw)}` : formatWon(0)}</dd></div>
               <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
-              <div className={styles.total}><dt>총 주문 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
+              <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
             </dl>
             {pending ? (
               <ActionButton disabled>주문 확인하기</ActionButton>
