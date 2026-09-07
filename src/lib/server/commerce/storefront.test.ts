@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCart } from "./cart";
+import { setCartCoupon } from "./coupons";
 import { listOrders } from "./orders";
 import { addToCart, checkout } from "./purchase";
 import { withCommerceDatabase } from "./runtime";
@@ -46,14 +47,39 @@ describe("스토어 페이지 조회", () => {
     expect(data.users).toHaveLength(3);
     expect(data.initialState).toMatchObject({
       user: { id: userA, name: "테스트 사용자 A" },
+      coupons: [],
       cart: {
         items: [{ productId: appleId, quantity: 2, lineTotalKrw: 7800 }],
         subtotalKrw: 7800,
+        discountKrw: 0,
         shippingKrw: 0,
         totalKrw: 7800,
+        selectedCoupon: null,
       },
     });
     expectPlainSerializable(data);
+  });
+
+  it("사용자 보유 쿠폰과 선택에 따른 서버 계산 결과를 반환한다", () => {
+    withCommerceDatabase((db) => {
+      addToCart(db, userB, appleId, 2);
+      setCartCoupon(db, userB, "fixed-3000");
+    });
+
+    expect(getStorefrontData(userB).initialState).toMatchObject({
+      user: { id: userB },
+      coupons: [
+        { id: "fixed-3000", kind: "fixed", amountKrw: 3000 },
+        { id: "rate-10", kind: "rate", rateBps: 1000 },
+      ],
+      cart: {
+        subtotalKrw: 7800,
+        discountKrw: 3000,
+        totalKrw: 4800,
+        selectedCoupon: { coupon: { id: "fixed-3000" }, applicable: true },
+      },
+    });
+    expectPlainSerializable(getStorefrontData(userB));
   });
 
   it("쿠키가 없거나 오래된 사용자 ID이면 첫 사용자를 선택하며 사용자별 장바구니를 구분한다", () => {
@@ -123,6 +149,27 @@ describe("스토어 페이지 조회", () => {
       expect(getCart(db, userA)).toEqual([]);
       expect(getCart(db, userB)).toEqual([{ userId: userB, productId: chickenId, quantity: 3 }]);
       expect(listOrders(db, userA)).toEqual([order]);
+    });
+  });
+
+  it("주문 완료 조회는 현재 쿠폰 마스터가 아닌 주문 스냅샷을 반환한다", () => {
+    const order = withCommerceDatabase((db) => {
+      addToCart(db, userB, appleId, 2);
+      setCartCoupon(db, userB, "fixed-3000");
+      return checkout(db, userB);
+    });
+    withCommerceDatabase((db) => {
+      db.prepare("UPDATE coupons SET name = ?, amount_krw = ? WHERE id = ?")
+        .run("변경된 쿠폰", 1000, "fixed-3000");
+    });
+
+    expect(getOrderForUser(userB, order.id)).toEqual(order);
+    expect(getOrderForUser(userB, order.id)).toMatchObject({
+      subtotalKrw: 7800,
+      discountKrw: 3000,
+      shippingKrw: 0,
+      totalKrw: 4800,
+      coupon: { id: "fixed-3000", name: "3,000원 할인 쿠폰", amountKrw: 3000 },
     });
   });
 });

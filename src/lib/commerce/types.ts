@@ -1,6 +1,6 @@
-import type { Order, Product, TestUser } from "../server/commerce/models";
+import type { Coupon, Order, Product, TestUser } from "../server/commerce/models";
 
-export type { TestUser };
+export type { Coupon, TestUser };
 
 export type PurchaseProduct = Pick<Product, "id" | "name" | "priceKrw" | "imageUrl">;
 
@@ -12,15 +12,24 @@ export type CartSummaryItem = {
   lineTotalKrw: number;
 };
 
+export type SelectedCoupon = {
+  coupon: Coupon;
+  applicable: boolean;
+  unavailableReason?: string;
+};
+
 export type CartSummary = {
   items: CartSummaryItem[];
   subtotalKrw: number;
+  discountKrw: number;
   shippingKrw: number;
   totalKrw: number;
+  selectedCoupon: SelectedCoupon | null;
 };
 
 export type PurchaseState = {
   user: TestUser;
+  coupons: Coupon[];
   cart: CartSummary;
 };
 
@@ -35,5 +44,6 @@ export type PurchaseActions = {
   addItem: (productId: string, quantity?: number) => Promise<PurchaseActionResult>;
   setQuantity: (productId: string, quantity: number) => Promise<PurchaseActionResult>;
   removeItem: (productId: string) => Promise<PurchaseActionResult>;
+  setCoupon: (couponId: string | null) => Promise<PurchaseActionResult>;
   checkout: () => Promise<PurchaseActionResult>;
 };

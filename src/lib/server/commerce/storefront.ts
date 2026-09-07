@@ -1,5 +1,6 @@
 import type { PurchaseProduct, PurchaseState, TestUser } from "../../commerce/types";
 import { listProducts, listUsers } from "./catalog";
+import { listCouponsForUser } from "./coupons";
 import type { Order } from "./models";
 import { getOrder } from "./orders";
 import { getCartSummary } from "./purchase";
@@ -18,13 +19,16 @@ export function getStorefrontData(selectedUserId?: string): {
       users: listUsers(db).map(({ id, name }) => ({ id, name })),
       initialState: {
         user: { id: user.id, name: user.name },
+        coupons: listCouponsForUser(db, user.id),
         cart: {
           items: cart.items.map(({ productId, name, unitPriceKrw, quantity, lineTotalKrw }) => ({
             productId, name, unitPriceKrw, quantity, lineTotalKrw,
           })),
           subtotalKrw: cart.subtotalKrw,
+          discountKrw: cart.discountKrw,
           shippingKrw: cart.shippingKrw,
           totalKrw: cart.totalKrw,
+          selectedCoupon: cart.selectedCoupon,
         },
       },
     };
@@ -54,7 +58,11 @@ export function getOrderForUser(selectedUserId: string | undefined, orderId: str
       id: order.id,
       userId: order.userId,
       createdAt: order.createdAt,
+      subtotalKrw: order.subtotalKrw,
+      discountKrw: order.discountKrw,
+      shippingKrw: order.shippingKrw,
       totalKrw: order.totalKrw,
+      coupon: order.coupon,
       items: order.items.map(({ productId, name, unitPriceKrw, quantity }) => ({
         productId, name, unitPriceKrw, quantity,
       })),

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { schema } from "./schema.ts";
-import { seedProducts, seedUsers } from "./seed-data.ts";
+import { seedCoupons, seedProducts, seedUserCoupons, seedUsers } from "./seed-data.ts";
 
 export function initializeDatabase(db: DatabaseSync): void {
   db.exec("BEGIN");
@@ -30,6 +30,29 @@ export function initializeDatabase(db: DatabaseSync): void {
         product.sourceId,
         product.sourceUrl,
       );
+    }
+
+    const insertCoupon = db.prepare(`
+      INSERT INTO coupons (id, name, kind, amount_krw, rate_bps)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO NOTHING
+    `);
+    for (const coupon of seedCoupons) {
+      insertCoupon.run(
+        coupon.id,
+        coupon.name,
+        coupon.kind,
+        coupon.kind === "fixed" ? coupon.amountKrw : null,
+        coupon.kind === "rate" ? coupon.rateBps : null,
+      );
+    }
+
+    const insertUserCoupon = db.prepare(`
+      INSERT INTO user_coupons (user_id, coupon_id) VALUES (?, ?)
+      ON CONFLICT (user_id, coupon_id) DO NOTHING
+    `);
+    for (const userCoupon of seedUserCoupons) {
+      insertUserCoupon.run(userCoupon.userId, userCoupon.couponId);
     }
 
     db.exec("COMMIT");

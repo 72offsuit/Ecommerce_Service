@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCart, removeCartItem, saveCartItem } from "./cart";
 import { listProducts, listUsers } from "./catalog";
+import { getSelectedCoupon, listCouponsForUser, setCartCoupon } from "./coupons";
 import { openDatabase, resolveDatabasePath } from "./database";
 import { initializeDatabase } from "./initialize";
 import type { NewOrder } from "./models";
@@ -22,7 +23,11 @@ const chickenId = "dummyjson-19";
 function orderInput(userId = userA): NewOrder {
   return {
     userId,
+    subtotalKrw: 15700,
+    discountKrw: 0,
+    shippingKrw: 0,
     totalKrw: 15700,
+    coupon: null,
     items: [
       { productId: appleId, name: "사과", unitPriceKrw: 3900, quantity: 2 },
       { productId: chickenId, name: "닭고기", unitPriceKrw: 7900, quantity: 1 },
@@ -71,6 +76,12 @@ describe("커머스 데이터 저장", () => {
     ]);
     expect(listOrders(db, userA)).toEqual([]);
     expect(getCart(db, userA)).toEqual([]);
+    expect(listCouponsForUser(db, userA)).toEqual([]);
+    expect(listCouponsForUser(db, userB)).toEqual([
+      { id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000 },
+      { id: "rate-10", name: "10% 할인 쿠폰", kind: "rate", rateBps: 1000 },
+    ]);
+    expect(listCouponsForUser(db, "test-user-3")).toHaveLength(2);
   });
 
   it("재초기화해도 기존 기준 데이터와 장바구니, 주문을 보존한다", () => {
@@ -79,6 +90,9 @@ describe("커머스 데이터 저장", () => {
     db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
       .run("변경된 사과", 4500, appleId);
     db.prepare("UPDATE users SET name = ? WHERE id = ?").run("변경된 사용자", userA);
+    setCartCoupon(db, userB, "fixed-3000");
+    db.prepare("UPDATE coupons SET name = ?, amount_krw = ? WHERE id = ?")
+      .run("변경된 쿠폰", 2500, "fixed-3000");
 
     initializeDatabase(db);
     initializeDatabase(db);
@@ -91,6 +105,34 @@ describe("커머스 데이터 저장", () => {
     expect(listUsers(db).find(({ id }) => id === userA)?.name).toBe("변경된 사용자");
     expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 3 }]);
     expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(getSelectedCoupon(db, userB)).toEqual({
+      id: "fixed-3000", name: "변경된 쿠폰", kind: "fixed", amountKrw: 2500,
+    });
+  });
+
+  it("쿠폰 테이블이 없는 기존 DB에 기능을 추가하고 장바구니와 주문을 보존한다", () => {
+    saveCartItem(db, userA, appleId, 2);
+    const order = saveOrder(db, orderInput());
+    db.exec(`
+      DROP TABLE order_coupon_snapshots;
+      DROP TABLE cart_coupons;
+      DROP TABLE user_coupons;
+      DROP TABLE coupons;
+    `);
+
+    initializeDatabase(db);
+
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 2 }]);
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(listCouponsForUser(db, userA)).toEqual([]);
+    expect(listCouponsForUser(db, userB)).toHaveLength(2);
+  });
+
+  it("장바구니 쿠폰은 사용자 보유 관계를 DB 제약으로도 강제한다", () => {
+    expect(() => db.prepare(
+      "INSERT INTO cart_coupons (user_id, coupon_id) VALUES (?, ?)",
+    ).run(userA, "fixed-3000")).toThrow();
+    expect(getSelectedCoupon(db, userA)).toBeNull();
   });
 
   it("누락된 기준 데이터만 복원한다", () => {
@@ -121,6 +163,7 @@ describe("커머스 데이터 저장", () => {
 
   it("DB 연결을 다시 열어도 장바구니와 주문 전체를 복원한다", () => {
     saveCartItem(db, userA, appleId, 1);
+    setCartCoupon(db, userB, "rate-10");
     const order = saveOrder(db, orderInput());
     db.close();
 
@@ -129,6 +172,7 @@ describe("커머스 데이터 저장", () => {
     expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 1 }]);
     expect(getOrder(db, userA, order.id)).toEqual(order);
     expect(listOrders(db, userA)).toEqual([order]);
+    expect(getSelectedCoupon(db, userB)?.id).toBe("rate-10");
   });
 
   it("서버에서 주문 ID와 시각을 생성하고 사용자별 주문 접근을 격리한다", () => {
@@ -200,11 +244,39 @@ describe("커머스 데이터 저장", () => {
   it("0원 주문 스냅샷을 저장한다", () => {
     const order = saveOrder(db, {
       userId: userA,
+      subtotalKrw: 0,
+      discountKrw: 0,
+      shippingKrw: 0,
       totalKrw: 0,
+      coupon: null,
       items: [{ productId: appleId, name: "사과", unitPriceKrw: 0, quantity: 1 }],
     });
 
     expect(getOrder(db, userA, order.id)).toEqual(order);
+  });
+
+  it("쿠폰 주문의 정책과 금액을 마스터 변경과 무관하게 보존한다", () => {
+    const coupon = listCouponsForUser(db, userB)[0];
+    const order = saveOrder(db, {
+      ...orderInput(userB),
+      discountKrw: 3000,
+      totalKrw: 12700,
+      coupon,
+    });
+
+    db.prepare("UPDATE coupons SET name = ?, amount_krw = ? WHERE id = ?")
+      .run("바뀐 쿠폰", 1000, coupon.id);
+    db.close();
+    db = openDatabase(databasePath);
+
+    expect(getOrder(db, userB, order.id)).toEqual(order);
+    expect(order).toMatchObject({
+      subtotalKrw: 15700,
+      discountKrw: 3000,
+      shippingKrw: 0,
+      totalKrw: 12700,
+      coupon: { id: "fixed-3000", name: "3,000원 할인 쿠폰", amountKrw: 3000 },
+    });
   });
 
   it("외부 트랜잭션에서 저장한 주문은 외부 롤백과 함께 취소된다", () => {

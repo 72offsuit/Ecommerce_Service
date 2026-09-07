@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getCart, saveCartItem } from "./cart";
+import { getSelectedCoupon, listCouponsForUser, setCartCoupon } from "./coupons";
 import { openDatabase } from "./database";
 import { CommerceError } from "./errors";
 import { initializeDatabase } from "./initialize";
@@ -45,9 +46,56 @@ describe("서버 구매 규칙", () => {
         { productId: chickenId, name: "닭고기", unitPriceKrw: 7900, quantity: 1, lineTotalKrw: 7900 },
       ],
       subtotalKrw: 15700,
+      discountKrw: 0,
       shippingKrw: 0,
       totalKrw: 15700,
+      selectedCoupon: null,
     });
+  });
+
+  it("사용자별 보유 쿠폰을 구분하고 미보유 쿠폰 선택을 거부한다", () => {
+    expect(listCouponsForUser(db, userA)).toEqual([]);
+    expect(listCouponsForUser(db, userB).map(({ id }) => id)).toEqual(["fixed-3000", "rate-10"]);
+    expect(() => setCartCoupon(db, userA, "fixed-3000")).toThrow("사용할 수 없는 쿠폰입니다.");
+    expect(getSelectedCoupon(db, userA)).toBeNull();
+  });
+
+  it("정액 쿠폰은 상품 금액까지만 할인하고 선택과 해제를 사용자별로 저장한다", () => {
+    setCartCoupon(db, userB, "fixed-3000");
+    expect(getCartSummary(db, userB)).toMatchObject({
+      subtotalKrw: 0,
+      discountKrw: 0,
+      totalKrw: 0,
+      selectedCoupon: {
+        coupon: { id: "fixed-3000", kind: "fixed", amountKrw: 3000 },
+        applicable: false,
+        unavailableReason: "상품을 담으면 쿠폰 할인이 적용됩니다.",
+      },
+    });
+
+    expect(addToCart(db, userB, "dummyjson-21", 1)).toMatchObject({
+      subtotalKrw: 1500,
+      discountKrw: 1500,
+      totalKrw: 0,
+      selectedCoupon: { applicable: true },
+    });
+    expect(getSelectedCoupon(db, userA)).toBeNull();
+    setCartCoupon(db, userB, null);
+    expect(getCartSummary(db, userB)).toMatchObject({ selectedCoupon: null, totalKrw: 1500 });
+  });
+
+  it("정률 쿠폰은 basis point로 계산하고 1원 미만을 버리며 장바구니 변경 후 다시 계산한다", () => {
+    setCartCoupon(db, userB, "rate-10");
+    expect(addToCart(db, userB, "dummyjson-21", 1)).toMatchObject({
+      subtotalKrw: 1500, discountKrw: 150, totalKrw: 1350,
+    });
+    expect(updateCartQuantity(db, userB, "dummyjson-21", 3)).toMatchObject({
+      subtotalKrw: 4500, discountKrw: 450, totalKrw: 4050,
+    });
+    db.prepare("UPDATE products SET price_krw = 9 WHERE id = ?").run(appleId);
+    addToCart(db, userB, appleId, 1);
+    removeFromCart(db, userB, "dummyjson-21");
+    expect(getCartSummary(db, userB)).toMatchObject({ subtotalKrw: 9, discountKrw: 0, totalKrw: 9 });
   });
 
   it("반복 담기는 합산하고 사용자별 수정과 삭제를 격리한다", () => {
@@ -124,6 +172,54 @@ describe("서버 구매 규칙", () => {
     expect(getOrder(db, userA, order.id)).toEqual(order);
     expect(getCart(db, userA)).toEqual([]);
     expect(getCart(db, userB)[0].quantity).toBe(1);
+  });
+
+  it("할인된 주문 스냅샷을 저장하고 선택만 정리한 뒤 같은 쿠폰을 다시 사용한다", () => {
+    addToCart(db, userB, appleId, 2);
+    setCartCoupon(db, userB, "fixed-3000");
+    const first = checkout(db, userB);
+
+    expect(first).toMatchObject({
+      subtotalKrw: 7800,
+      discountKrw: 3000,
+      shippingKrw: 0,
+      totalKrw: 4800,
+      coupon: { id: "fixed-3000", kind: "fixed", amountKrw: 3000 },
+    });
+    expect(getCart(db, userB)).toEqual([]);
+    expect(getSelectedCoupon(db, userB)).toBeNull();
+    expect(listCouponsForUser(db, userB)).toHaveLength(2);
+
+    addToCart(db, userB, appleId, 1);
+    setCartCoupon(db, userB, "fixed-3000");
+    expect(checkout(db, userB)).toMatchObject({ discountKrw: 3000, totalKrw: 900 });
+    expect(listOrders(db, userB)).toHaveLength(2);
+  });
+
+  it("실제 할인액이 0원이면 쿠폰 주문 스냅샷을 저장하지 않는다", () => {
+    db.prepare("UPDATE products SET price_krw = 0 WHERE id = ?").run(appleId);
+    addToCart(db, userB, appleId, 1);
+    setCartCoupon(db, userB, "rate-10");
+
+    expect(checkout(db, userB)).toMatchObject({
+      subtotalKrw: 0, discountKrw: 0, totalKrw: 0, coupon: null,
+    });
+    expect(db.prepare("SELECT COUNT(*) AS count FROM order_coupon_snapshots").get()?.count).toBe(0);
+  });
+
+  it("쿠폰 선택 정리 실패 시 주문과 장바구니를 롤백하고 선택을 보존한다", () => {
+    addToCart(db, userB, appleId, 2);
+    setCartCoupon(db, userB, "rate-10");
+    db.exec(`CREATE TEMP TRIGGER fail_coupon_clear BEFORE DELETE ON cart_coupons
+      BEGIN SELECT RAISE(ABORT, 'coupon clear test failure'); END`);
+
+    expect(() => checkout(db, userB)).toThrow("coupon clear test failure");
+    expect(listOrders(db, userB)).toEqual([]);
+    expect(getCart(db, userB)).toEqual([{ userId: userB, productId: appleId, quantity: 2 }]);
+    expect(getSelectedCoupon(db, userB)?.id).toBe("rate-10");
+
+    db.exec("DROP TRIGGER fail_coupon_clear");
+    expect(checkout(db, userB)).toMatchObject({ discountKrw: 780, totalKrw: 7020 });
   });
 
   it("0원 상품도 구매한다", () => {

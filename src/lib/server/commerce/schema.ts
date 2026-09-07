@@ -22,6 +22,30 @@ export const schema = `
     PRIMARY KEY (user_id, product_id)
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS coupons (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('fixed', 'rate')),
+    amount_krw INTEGER CHECK (amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    rate_bps INTEGER CHECK (rate_bps BETWEEN 1 AND 10000),
+    CHECK (
+      (kind = 'fixed' AND amount_krw IS NOT NULL AND rate_bps IS NULL)
+      OR (kind = 'rate' AND amount_krw IS NULL AND rate_bps IS NOT NULL)
+    )
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS user_coupons (
+    user_id TEXT NOT NULL REFERENCES users(id),
+    coupon_id TEXT NOT NULL REFERENCES coupons(id),
+    PRIMARY KEY (user_id, coupon_id)
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS cart_coupons (
+    user_id TEXT PRIMARY KEY,
+    coupon_id TEXT NOT NULL,
+    FOREIGN KEY (user_id, coupon_id) REFERENCES user_coupons(user_id, coupon_id)
+  ) STRICT;
+
   CREATE TABLE IF NOT EXISTS orders (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id),
@@ -38,5 +62,20 @@ export const schema = `
     unit_price_krw INTEGER NOT NULL CHECK (unit_price_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
     quantity INTEGER NOT NULL CHECK (quantity BETWEEN ${MIN_ITEM_QUANTITY} AND ${MAX_ITEM_QUANTITY}),
     PRIMARY KEY (order_id, product_id)
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS order_coupon_snapshots (
+    order_id TEXT PRIMARY KEY REFERENCES orders(id),
+    coupon_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('fixed', 'rate')),
+    amount_krw INTEGER CHECK (amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    rate_bps INTEGER CHECK (rate_bps BETWEEN 1 AND 10000),
+    subtotal_krw INTEGER NOT NULL CHECK (subtotal_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    discount_krw INTEGER NOT NULL CHECK (discount_krw BETWEEN 1 AND ${Number.MAX_SAFE_INTEGER}),
+    CHECK (
+      (kind = 'fixed' AND amount_krw IS NOT NULL AND rate_bps IS NULL)
+      OR (kind = 'rate' AND amount_krw IS NULL AND rate_bps IS NOT NULL)
+    )
   ) STRICT;
 `;
