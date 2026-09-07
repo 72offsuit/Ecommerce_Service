@@ -1,19 +1,19 @@
 # Ecommerce_Service Git Workflow
 
-> 생성 기준: [Git Workflow Bootstrap v1.0](../Plan/GIT_WORKFLOW_BOOTSTRAP.md) · 정찰일: 2026-09-05
+> 생성 기준: [Git Workflow Bootstrap v1.0](../Plan/GIT_WORKFLOW_BOOTSTRAP.md) · 정찰일: 2026-09-05 · 병합 정책 갱신: 2026-09-07
 > 대상: [72offsuit/Ecommerce_Service](https://github.com/72offsuit/Ecommerce_Service)
 
 조직 공통 원칙·에이전트 Git 권한·서브모듈 정책·결함 수명주기의 정본은 [GIT_WORKFLOW_CORE.md](../Plan/docs/GIT_WORKFLOW_CORE.md)입니다. 이 문서는 공통 규약을 다시 정의하지 않고 이 저장소의 운영 방식, 검증 명령과 템플릿을 연결합니다. 이번 문서 도입 이후의 작업에 적용하며 과거 이력은 변경하지 않습니다.
 
 ## 1. 적용 기준과 정찰 결과
 
-사용자 확정 사항은 작업 브랜치에서 `main`으로 직접 통합, merge commit 사용, 단순 오탈자를 제외한 모든 변경의 Issue 연결, 변경 종류별 검증, 작성자 외 리뷰 승인 비필수입니다. 기본 에이전트 권한은 공통 규약을 그대로 따릅니다. 이번 문서 작성은 GitHub 설정 변경이나 Issue·PR 생성 승인이 아닙니다.
+사용자 확정 사항은 작업 브랜치에서 `main`으로 직접 통합, squash merge 사용, 단순 오탈자를 제외한 모든 변경의 Issue 연결, 변경 종류별 검증, 작성자 외 리뷰 승인 비필수입니다. 기본 에이전트 권한은 공통 규약을 그대로 따릅니다. 이번 문서 작성은 GitHub 설정 변경이나 Issue·PR 생성 승인이 아닙니다.
 
 | 항목 | 근거 | 적용 기준 | 확인 수준 |
 | --- | --- | --- | --- |
 | 원격·공개 범위 | `git remote -v`, GitHub repository API | GitHub의 비공개 `72offsuit/Ecommerce_Service` | 확인 |
 | 기본·통합 브랜치 | `origin/HEAD`, 로컬·원격 branches, 사용자 답변 | 작업 브랜치 → `main`; `dev`를 경유하지 않음 | 확인·확정 |
-| 병합 방식 | 사용자 답변, GitHub repository API | merge commit | 정책 확정, 설정 차이는 아래 참고 |
+| 병합 방식 | 사용자 답변, GitHub repository API | squash merge | 정책 확정, 설정 차이는 아래 참고 |
 | 커밋 형식 | 최근 이력 7개, 사용자 지침 | `type: 한글 설명`, 제목 한 줄 | 확인·확정 |
 | type | `chore` 4개, `docs` 2개 | 기존 2종과 신규 작업용 4종을 §3에 구분 | 이력 표본 적음 |
 | scope | scope 사용 이력 없음, `src/app`, `src/components`, `src/lib` | 제목에 scope를 넣지 않음 | 확인·사용자 형식 적용 |
@@ -26,7 +26,7 @@
 
 ### GitHub 설정과 문서 정책의 차이
 
-정찰 시 GitHub는 merge commit·squash·rebase를 모두 허용했습니다. 운영에서는 merge commit을 선택합니다. 자동 브랜치 삭제는 꺼져 있습니다. 이 문서가 GitHub 설정을 바꾸거나 자동으로 강제하지 않습니다.
+정찰 시 GitHub는 merge commit·squash·rebase를 모두 허용했습니다. 운영에서는 squash merge를 선택합니다. 자동 브랜치 삭제는 꺼져 있습니다. 이 문서가 GitHub 설정을 바꾸거나 자동으로 강제하지 않습니다.
 
 원격 브랜치 목록의 `protected` 값은 모두 `false`였습니다. `main` 보호 상세와 rulesets API는 비공개 저장소의 요금제 제한으로 HTTP 403을 반환하여 상세 확인은 `BLOCKED`입니다. 서버가 리뷰·상태 검사를 강제한다고 가정하지 않고 §5·§6을 수동으로 확인합니다. 이 기능을 위해 저장소를 공개로 전환하지 않습니다.
 
@@ -68,7 +68,7 @@ type: 한글 설명
 
 Issue·커밋·PR 제목은 같은 형식을 사용하며 제목에 scope를 넣지 않습니다. 콜론 앞에는 공백을 넣지 않고 뒤에는 한 칸을 둡니다. 한글로 구체적인 변경 결과를 쓰되 식별자와 고유명사는 원래 표기를 유지합니다. 제목 끝의 마침표는 생략합니다. 커밋은 본문·트레일러 없이 제목 한 줄만 작성합니다. Issue와 PR 본문은 각 템플릿을 따르고, Issue 연결과 변경 상세는 PR 본문에 기록합니다.
 
-PR 제목은 커밋 제목을 나열하지 않고 PR 전체의 최종 변경 목적을 표현합니다. merge commit을 만들 때도 제목은 같은 형식의 PR 제목으로 맞추고 자동 생성된 본문을 비워 제목 한 줄 규칙을 유지합니다. 실제 병합 권한은 공통 규약을 따릅니다.
+PR 제목은 커밋 제목을 나열하지 않고 PR 전체의 최종 변경 목적을 표현합니다. squash merge로 생성될 커밋 제목은 PR 제목과 같은 형식으로 맞추고 자동 생성된 커밋 본문은 비워 제목 한 줄 규칙을 유지합니다. PR 안의 작업 단위 커밋은 리뷰와 검증을 위해 보존되지만 `main`에는 하나의 squash 커밋으로 반영됩니다. 실제 병합 권한은 공통 규약을 따릅니다.
 
 현재 이력에서 형식에 맞는 예는 `chore: Next.js 프로젝트 초기 설정`입니다. 나머지 `docs`·`chore` 이력은 영문 제목이고 `Initial commit` 한 건은 type 형식이 아닙니다. 형식 이탈률은 7개 중 1개인 약 14.3%이며, 제목 언어도 혼재합니다. 표본이 적어 기존 작업 유형을 완성된 규약으로 간주하지 않고 앞으로 위 형식을 적용합니다.
 
@@ -122,7 +122,7 @@ Issue 연결은 기본적으로 `Refs #번호`를 사용합니다. 자동 종료
 2. §6에서 해당 변경에 요구하는 게이트를 충족했습니다.
 3. 해당 PR의 미해결 병합 차단 결함이 없고 검증 실패가 남아 있지 않습니다.
 4. 남은 위험·후속 작업·수동 검증을 기록했습니다. 화면 변경은 실제 화면의 확인 근거도 포함합니다.
-5. 선택할 병합 방식은 **Create a merge commit**입니다. squash·rebase merge를 사용하지 않습니다.
+5. 선택할 병합 방식은 **Squash and merge**입니다. merge commit·rebase merge를 사용하지 않습니다.
 
 작성자 외 리뷰 승인 건수의 하한은 없습니다. 리뷰를 받지 않아도 작성자가 변경과 검증 근거를 확인할 책임은 유지됩니다. 받은 리뷰에서 실제 기능 결함이 확인되면 해결하거나 범위와 후속 처리 근거를 남깁니다. 게이트 통과는 에이전트의 병합·Issue 종료 권한을 부여하지 않습니다.
 

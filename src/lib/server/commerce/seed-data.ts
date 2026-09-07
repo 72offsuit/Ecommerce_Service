@@ -1,4 +1,4 @@
-import type { Product, TestUser } from "./models.ts";
+import type { Coupon, Product, TestUser } from "./models.ts";
 
 export const seedProducts: readonly Product[] = [
   {
@@ -98,3 +98,15 @@ export const seedUsers: readonly TestUser[] = [
   { id: "test-user-2", name: "테스트 사용자 B" },
   { id: "test-user-3", name: "테스트 사용자 C" },
 ];
+
+export const seedCoupons: readonly Coupon[] = [
+  { id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000 },
+  { id: "rate-10", name: "10% 할인 쿠폰", kind: "rate", rateBps: 1000 },
+];
+
+export const seedUserCoupons = [
+  { userId: "test-user-2", couponId: "fixed-3000" },
+  { userId: "test-user-2", couponId: "rate-10" },
+  { userId: "test-user-3", couponId: "fixed-3000" },
+  { userId: "test-user-3", couponId: "rate-10" },
+] as const;

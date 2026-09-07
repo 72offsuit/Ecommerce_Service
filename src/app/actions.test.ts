@@ -9,6 +9,7 @@ import {
   checkoutAction,
   removeItemAction,
   selectUserAction,
+  setCouponAction,
   setQuantityAction,
 } from "./actions";
 import { getStorefrontData } from "@/lib/server/commerce/storefront";
@@ -44,6 +45,7 @@ describe("구매 서버 액션 연결", () => {
   it("첫 사용자를 자동 선택하고 선택 변경 후 사용자별 장바구니를 읽는다", async () => {
     const first = getStorefrontData();
     expect(first.initialState.user.id).toBe("test-user-1");
+    expect(first.initialState.coupons).toEqual([]);
     for (const user of [...first.users, first.initialState.user]) {
       expect(Object.getPrototypeOf(user)).toBe(Object.prototype);
     }
@@ -56,7 +58,7 @@ describe("구매 서버 액션 연결", () => {
     const selection = await selectUserAction("test-user-2");
     expect(selection).toMatchObject({
       ok: true,
-      state: { user: { id: "test-user-2" }, cart: { items: [] } },
+      state: { user: { id: "test-user-2" }, coupons: [{ id: "fixed-3000" }, { id: "rate-10" }], cart: { items: [] } },
     });
     if (selection.ok) {
       expect(Object.getPrototypeOf(selection.state.user)).toBe(Object.prototype);
@@ -94,6 +96,48 @@ describe("구매 서버 액션 연결", () => {
     expect(await addItemAction("missing-product")).toMatchObject({ ok: false });
     expect(await setQuantityAction("dummyjson-16", 100)).toMatchObject({ ok: false });
     expect(getStorefrontData(selectedUser).initialState.cart.totalKrw).toBe(3900);
+  });
+
+  it("보유 쿠폰을 선택·해제하고 주문 후에도 다시 사용한다", async () => {
+    await selectUserAction("test-user-2");
+    await addItemAction("dummyjson-16");
+
+    expect(await setCouponAction("fixed-3000")).toMatchObject({
+      ok: true,
+      state: {
+        cart: {
+          subtotalKrw: 3900,
+          discountKrw: 3000,
+          totalKrw: 900,
+          selectedCoupon: { coupon: { id: "fixed-3000" }, applicable: true },
+        },
+      },
+    });
+    expect(await setCouponAction(null)).toMatchObject({
+      ok: true, state: { cart: { discountKrw: 0, totalKrw: 3900, selectedCoupon: null } },
+    });
+    expect(await setCouponAction("rate-10")).toMatchObject({
+      ok: true, state: { cart: { discountKrw: 390, totalKrw: 3510 } },
+    });
+
+    expect(await checkoutAction()).toMatchObject({
+      ok: true,
+      state: { coupons: [{ id: "fixed-3000" }, { id: "rate-10" }], cart: { selectedCoupon: null } },
+      order: { totalKrw: 3510 },
+    });
+    await addItemAction("dummyjson-16");
+    expect(await setCouponAction("rate-10")).toMatchObject({
+      ok: true, state: { cart: { discountKrw: 390, totalKrw: 3510 } },
+    });
+  });
+
+  it("쿠폰이 없거나 다른 사용자의 쿠폰을 선택하면 상태를 변경하지 않는다", async () => {
+    await addItemAction("dummyjson-16");
+    expect(await setCouponAction("fixed-3000")).toMatchObject({ ok: false });
+    expect(getStorefrontData().initialState.cart).toMatchObject({
+      discountKrw: 0, totalKrw: 3900, selectedCoupon: null,
+    });
+    expect(await setCouponAction("missing-coupon")).toMatchObject({ ok: false });
   });
 
   it("편집·삭제·주문 결과가 실제 저장 데이터 및 빈 장바구니와 일치한다", async () => {

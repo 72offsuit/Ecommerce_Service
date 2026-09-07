@@ -7,8 +7,8 @@ import { useStorefront } from "./StorefrontProvider";
 import styles from "./flow.module.css";
 
 export default function CheckoutPage() {
-  const { state, pending, switchingUserId, placeOrder } = useStorefront();
-  const { user, cart } = state;
+  const { state, pending, switchingUserId, setCoupon, placeOrder } = useStorefront();
+  const { user, cart, coupons } = state;
 
   return (
     <section className={styles.page}>
@@ -49,6 +49,56 @@ export default function CheckoutPage() {
               </div>
             </section>
             <section>
+              <div className={styles.sectionHeading}><h2>쿠폰</h2></div>
+              {coupons.length === 0 ? (
+                <p className={styles.couponEmpty}>사용 가능한 쿠폰이 없습니다.</p>
+              ) : (
+                <fieldset className={styles.couponFieldset}>
+                  <legend className={styles.visuallyHidden}>사용할 쿠폰 선택</legend>
+                  <div className={styles.couponOptions}>
+                    <label className={styles.couponOption}>
+                      <input
+                        type="radio"
+                        name="coupon"
+                        checked={cart.selectedCoupon === null}
+                        disabled={pending}
+                        onChange={() => { void setCoupon(null); }}
+                      />
+                      <span className={styles.couponOptionText}>쿠폰 사용 안 함</span>
+                    </label>
+                    {coupons.map((coupon) => {
+                      const benefit = coupon.kind === "fixed" ? `${formatWon(coupon.amountKrw)} 할인` : `${coupon.rateBps / 100}% 할인`;
+                      const selected = cart.selectedCoupon?.coupon.id === coupon.id;
+                      const unavailableReason = selected && !cart.selectedCoupon?.applicable
+                        ? cart.selectedCoupon?.unavailableReason
+                        : undefined;
+
+                      return (
+                        <label key={coupon.id} className={styles.couponOption}>
+                          <input
+                            type="radio"
+                            name="coupon"
+                            checked={selected}
+                            disabled={pending}
+                            aria-label={`${coupon.name}, ${benefit}`}
+                            aria-describedby={unavailableReason ? `coupon-${coupon.id}-reason` : undefined}
+                            onChange={() => { void setCoupon(coupon.id); }}
+                          />
+                          <span className={styles.couponOptionText}>
+                            <span>{coupon.name}</span>
+                            <span className={styles.muted}>{benefit}</span>
+                            {unavailableReason ? (
+                              <span id={`coupon-${coupon.id}-reason`} className={styles.couponUnavailable}>{unavailableReason}</span>
+                            ) : null}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
+            </section>
+            <section>
               <div className={styles.sectionHeading}><h2>주문자 정보</h2></div>
               <dl className={styles.details}><div><dt>테스트 사용자</dt><dd>{user.name}</dd></div></dl>
             </section>
@@ -65,8 +115,9 @@ export default function CheckoutPage() {
             <h2>결제 금액</h2>
             <dl className={styles.amounts}>
               <div><dt>상품 금액</dt><dd>{formatWon(cart.subtotalKrw)}</dd></div>
+              <div><dt>쿠폰 할인</dt><dd>{cart.discountKrw > 0 ? `-${formatWon(cart.discountKrw)}` : formatWon(0)}</dd></div>
               <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
-              <div className={styles.total}><dt>총 주문 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
+              <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
             </dl>
             <ActionButton disabled={pending} onClick={() => { void placeOrder(); }}>
               {pending ? "주문을 처리하고 있습니다" : "모의 주문하기"}

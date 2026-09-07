@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PurchaseActionResult, PurchaseActions, PurchaseState } from "@/lib/commerce/types";
+import type { Coupon, PurchaseActionResult, PurchaseActions, PurchaseState } from "@/lib/commerce/types";
 import StorefrontProvider, { useStorefront } from "./StorefrontProvider";
 
 const navigation = vi.hoisted(() => ({
@@ -16,15 +16,34 @@ vi.mock("next/navigation", () => ({
 }));
 
 const users = [{ id: "a", name: "사용자 A" }, { id: "b", name: "사용자 B" }];
+const coupons: Coupon[] = [
+  { id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000 },
+];
 
 function stateWith(quantity = 2, user = users[0]): PurchaseState {
   return {
     user,
+    coupons,
     cart: {
       items: quantity ? [{ productId: "apple", name: "국내산 사과", unitPriceKrw: 6900, quantity, lineTotalKrw: 6900 * quantity }] : [],
       subtotalKrw: 6900 * quantity,
+      discountKrw: 0,
       shippingKrw: 0,
       totalKrw: 6900 * quantity,
+      selectedCoupon: null,
+    },
+  };
+}
+
+function stateWithCoupon(): PurchaseState {
+  const state = stateWith();
+  return {
+    ...state,
+    cart: {
+      ...state.cart,
+      discountKrw: 3000,
+      totalKrw: state.cart.totalKrw - 3000,
+      selectedCoupon: { coupon: coupons[0], applicable: true },
     },
   };
 }
@@ -35,6 +54,7 @@ function makeActions(): PurchaseActions {
     addItem: vi.fn().mockResolvedValue({ ok: true, state: stateWith(3) }),
     setQuantity: vi.fn().mockResolvedValue({ ok: true, state: stateWith(5) }),
     removeItem: vi.fn().mockResolvedValue({ ok: true, state: stateWith(0) }),
+    setCoupon: vi.fn().mockResolvedValue({ ok: true, state: stateWithCoupon() }),
     checkout: vi.fn().mockResolvedValue({ ok: true, state: stateWith(0), order: { id: "saved-order/123", createdAt: "2026-09-06T03:00:00.000Z", totalKrw: 13800 } }),
   };
 }
@@ -58,6 +78,7 @@ function Consumer() {
       <button onClick={() => { void commerce.addItem("apple", 4); }}>4개 담기</button>
       <button onClick={() => { void commerce.setQuantity("apple", 5); }}>5개로 변경</button>
       <button onClick={() => { void commerce.removeItem("apple"); }}>상품 삭제</button>
+      <button onClick={() => { void commerce.setCoupon("fixed-3000"); }}>쿠폰 적용</button>
       <button onClick={() => { void commerce.placeOrder(); }}>주문</button>
       <button onClick={() => { void commerce.selectUser("b"); }}>사용자 B 선택</button>
     </>
@@ -99,12 +120,14 @@ describe("StorefrontProvider", () => {
       fireEvent.click(screen.getByRole("button", { name: "1개 담기" }));
       fireEvent.click(screen.getByRole("button", { name: "5개로 변경" }));
       fireEvent.click(screen.getByRole("button", { name: "상품 삭제" }));
+      fireEvent.click(screen.getByRole("button", { name: "쿠폰 적용" }));
       fireEvent.click(screen.getByRole("button", { name: "주문" }));
       fireEvent.click(screen.getByRole("button", { name: "사용자 B 선택" }));
     });
     expect(actions.addItem).toHaveBeenCalledTimes(1);
     expect(actions.setQuantity).not.toHaveBeenCalled();
     expect(actions.removeItem).not.toHaveBeenCalled();
+    expect(actions.setCoupon).not.toHaveBeenCalled();
     expect(actions.checkout).not.toHaveBeenCalled();
     expect(actions.selectUser).not.toHaveBeenCalled();
     expect(screen.getByLabelText("처리 상태")).toHaveTextContent("처리 중");
@@ -122,6 +145,13 @@ describe("StorefrontProvider", () => {
     await user.click(screen.getByRole("button", { name: "상품 삭제" }));
     expect(actions.removeItem).toHaveBeenCalledWith("apple");
     expectState(stateWith(0));
+  });
+
+  it("쿠폰 선택 결과로 금액과 선택 상태를 교체한다", async () => {
+    const { user, actions } = setup();
+    await user.click(screen.getByRole("button", { name: "쿠폰 적용" }));
+    expect(actions.setCoupon).toHaveBeenCalledWith("fixed-3000");
+    expectState(stateWithCoupon());
   });
 
   it("서버가 주문을 거부하면 장바구니를 유지하고 오류를 표시하며 이동하지 않는다", async () => {

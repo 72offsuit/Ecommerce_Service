@@ -282,6 +282,76 @@
   margin-top: var(--ds-spacing-base);
 }
 
+.couponFieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.couponOptions {
+  display: grid;
+  gap: var(--ds-spacing-sm);
+  padding-top: var(--ds-spacing-lg);
+}
+
+.couponOption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ds-spacing-base);
+  min-height: var(--ds-spacing-control-md);
+  padding: var(--ds-spacing-base);
+  border: 1px solid var(--ds-colors-border);
+  border-radius: var(--ds-rounded-md);
+  cursor: pointer;
+}
+
+.couponOption:has(input:checked) {
+  border-color: var(--ds-colors-primary);
+  background: var(--ds-colors-surface-selected);
+}
+
+.couponOption:has(input:disabled) {
+  color: var(--ds-colors-disabled-text);
+  cursor: not-allowed;
+}
+
+.couponOption input {
+  width: var(--ds-spacing-base);
+  height: var(--ds-spacing-base);
+  margin-top: var(--ds-spacing-xs);
+  accent-color: var(--ds-colors-primary);
+}
+
+.couponOptionText {
+  display: grid;
+  gap: var(--ds-spacing-xs);
+  font-weight: var(--ds-typography-label-md-font-weight);
+}
+
+.couponEmpty {
+  padding-top: var(--ds-spacing-lg);
+  color: var(--ds-colors-text-muted);
+}
+
+.couponUnavailable {
+  color: var(--ds-colors-text-secondary);
+  font-size: var(--ds-typography-body-sm-font-size);
+  font-weight: var(--ds-typography-body-md-font-weight);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .details {
   display: grid;
   gap: var(--ds-spacing-base);

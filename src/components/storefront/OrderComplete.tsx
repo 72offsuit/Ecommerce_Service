@@ -43,7 +43,11 @@ export default function OrderComplete({ order }: { order: Order }) {
           <dl className={styles.receiptDetails}>
             <div><dt>주문번호</dt><dd>{order.id}</dd></div>
             <div><dt>주문 시각</dt><dd><time dateTime={order.createdAt}>{formatOrderTime(order.createdAt)} (한국 시간)</time></dd></div>
-            <div className={styles.total}><dt>총 주문 금액</dt><dd>{formatWon(order.totalKrw)}</dd></div>
+            <div><dt>사용 쿠폰</dt><dd>{order.coupon?.name ?? "사용 안 함"}</dd></div>
+            <div><dt>상품 금액</dt><dd>{formatWon(order.subtotalKrw)}</dd></div>
+            <div><dt>쿠폰 할인</dt><dd>{order.discountKrw > 0 ? `-${formatWon(order.discountKrw)}` : formatWon(0)}</dd></div>
+            <div><dt>배송비</dt><dd>{formatWon(order.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
+            <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(order.totalKrw)}</dd></div>
           </dl>
           <StoreLink href="/" variant="primary">계속 쇼핑하기</StoreLink>
         </aside>

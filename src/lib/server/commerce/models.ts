@@ -18,6 +18,10 @@ export type CartItem = {
   quantity: number;
 };
 
+export type Coupon =
+  | { id: string; name: string; kind: "fixed"; amountKrw: number }
+  | { id: string; name: string; kind: "rate"; rateBps: number };
+
 export type OrderItem = {
   productId: string;
   name: string;
@@ -27,7 +31,11 @@ export type OrderItem = {
 
 export type NewOrder = {
   userId: string;
+  subtotalKrw: number;
+  discountKrw: number;
+  shippingKrw: number;
   totalKrw: number;
+  coupon: Coupon | null;
   items: OrderItem[];
 };
 
