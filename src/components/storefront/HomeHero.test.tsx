@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PurchaseProduct } from "@/lib/commerce/types";
 import HomeHero from "./HomeHero";
 
-const storefront = vi.hoisted(() => ({ pending: false }));
+const storefront = vi.hoisted(() => ({ interactionLocked: false }));
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
 const products: PurchaseProduct[] = [
@@ -36,7 +36,7 @@ function setHidden(value: boolean) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  storefront.pending = false;
+  storefront.interactionLocked = false;
   hidden = false;
   reducedMotion = false;
   mediaEvents = new EventTarget();
@@ -185,12 +185,17 @@ describe("HomeHero", () => {
 
   it("구매 요청 중 자동전환과 컨트롤을 잠그고 요청 후 재개한다", () => {
     const { rerender } = render(<HomeHero products={products} />);
-    storefront.pending = true;
+    storefront.interactionLocked = true;
     rerender(<HomeHero products={products} />);
-    screen.getAllByRole("button").forEach((button) => expect(button).toBeDisabled());
+    screen.getAllByRole("button").forEach((button) => {
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveAttribute("aria-disabled", "true");
+    });
+    expect(screen.getByRole("link", { name: "오늘의 추천 만나보기" })).toHaveAttribute("href", "#today-picks");
+    expect(screen.getByRole("link", { name: "오늘의 추천 만나보기" })).toHaveAttribute("aria-disabled", "true");
     advance(10000);
     expect(activeSlide(1)).toBeInTheDocument();
-    storefront.pending = false;
+    storefront.interactionLocked = false;
     rerender(<HomeHero products={products} />);
     expect(screen.getByRole("button", { name: "다음 배너" })).toBeEnabled();
     advance(5000);

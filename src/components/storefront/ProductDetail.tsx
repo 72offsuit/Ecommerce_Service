@@ -8,17 +8,19 @@ import { ActionButton, StoreLink } from "./Controls";
 import ProductImage from "./ProductImage";
 import QuantityControl from "./QuantityControl";
 import { useStorefront } from "./StorefrontProvider";
+import useLocalAction from "./useLocalAction";
 import styles from "./catalog.module.css";
 
 export default function ProductDetail({ product }: { product: PurchaseProduct }) {
-  const { pending, addItem } = useStorefront();
+  const { interactionLocked, addItem } = useStorefront();
+  const { isPending, runAction } = useLocalAction(interactionLocked);
   const [quantity, setQuantity] = useState(MIN_ITEM_QUANTITY);
 
   return (
     <div className={styles.detailPage}>
       <nav className={styles.breadcrumb} aria-label="현재 위치">
         <ol>
-          <li><StoreLink href="/" disabled={pending}>전체 상품</StoreLink></li>
+          <li><StoreLink href="/" locked={interactionLocked}>전체 상품</StoreLink></li>
           <li aria-current="page">{product.name}</li>
         </ol>
       </nav>
@@ -45,19 +47,20 @@ export default function ProductDetail({ product }: { product: PurchaseProduct })
                 <p className={styles.quantityLabel}>구매 수량</p>
                 <p className={styles.quantityHint}>한 번에 최대 99개까지 담을 수 있습니다.</p>
               </div>
-              <QuantityControl label={product.name} quantity={quantity} onChange={setQuantity} disabled={pending} />
+              <QuantityControl label={product.name} quantity={quantity} onChange={setQuantity} locked={interactionLocked} />
             </div>
             <div className={styles.detailActions}>
               <ActionButton
                 type="button"
                 variant="primary"
-                disabled={pending}
+                locked={interactionLocked}
+                aria-busy={isPending || undefined}
                 aria-label={`${product.name} ${quantity}개 담기`}
-                onClick={() => void addItem(product.id, quantity)}
+                onClick={() => runAction(() => addItem(product.id, quantity))}
               >
                 장바구니에 담기
               </ActionButton>
-              <StoreLink href="/cart" variant="secondary" disabled={pending}>장바구니 보기</StoreLink>
+              <StoreLink href="/cart" variant="secondary" locked={interactionLocked}>장바구니 보기</StoreLink>
             </div>
           </div>
         </div>

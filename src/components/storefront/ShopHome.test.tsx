@@ -1,10 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PurchaseProduct } from "@/lib/commerce/types";
 import ShopHome from "./ShopHome";
 
-const storefront = vi.hoisted(() => ({ pending: false, addItem: vi.fn() }));
+const storefront = vi.hoisted(() => ({ interactionLocked: false, addItem: vi.fn() }));
 
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
@@ -18,8 +18,14 @@ const products: PurchaseProduct[] = [
   { id: "dummyjson-27", name: "아이스크림", priceKrw: 7900, imageUrl: "https://example.com/icecream.jpg" },
 ];
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
-  storefront.pending = false;
+  storefront.interactionLocked = false;
   storefront.addItem.mockReset().mockResolvedValue(undefined);
 });
 
@@ -66,14 +72,31 @@ describe("ShopHome", () => {
     expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith(product.id);
   });
 
-  it("처리 중 모든 상품 섹션에서 담기를 비활성화한다", () => {
-    storefront.pending = true;
+  it("요청 잠금 중 모든 상품 섹션에서 담기 버튼의 외형과 DOM을 유지한다", () => {
+    storefront.interactionLocked = true;
     render(<ShopHome products={products} />);
     for (const name of ["오늘의 추천", "다시 담고 싶은 상품", "전체 상품"]) {
       const buttons = within(screen.getByRole("region", { name })).getAllByRole("button");
       expect(buttons.length).toBeGreaterThan(0);
-      buttons.forEach((button) => expect(button).toBeDisabled());
+      buttons.forEach((button) => {
+        expect(button).not.toBeDisabled();
+        expect(button).toHaveAttribute("aria-disabled", "true");
+      });
     }
+  });
+
+  it("추천 상품을 담는 동안 선택한 아이콘 버튼만 진행 상태를 표시한다", async () => {
+    const request = deferred();
+    storefront.addItem.mockReturnValueOnce(request.promise);
+    render(<ShopHome products={products} />);
+    const picks = screen.getByRole("region", { name: "오늘의 추천" });
+    const buttons = within(picks).getAllByRole("button");
+
+    fireEvent.click(buttons[0]);
+    expect(buttons[0]).toHaveAttribute("aria-busy", "true");
+    expect(buttons[1]).not.toHaveAttribute("aria-busy");
+
+    await act(async () => request.resolve());
   });
 
   it("고정 추천 ID가 없어도 실제 전달된 상품으로 추천을 채운다", () => {

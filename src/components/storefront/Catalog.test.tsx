@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PurchaseProduct } from "@/lib/commerce/types";
 import ProductDetail from "./ProductDetail";
 import ProductListing from "./ProductListing";
 
-const storefront = vi.hoisted(() => ({ pending: false, addItem: vi.fn() }));
+const storefront = vi.hoisted(() => ({ interactionLocked: false, addItem: vi.fn() }));
 
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
@@ -14,8 +14,14 @@ const products: PurchaseProduct[] = [
   { id: "milk", name: "신선한 우유 1L", priceKrw: 3200, imageUrl: "https://example.com/milk.jpg" },
 ];
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
-  storefront.pending = false;
+  storefront.interactionLocked = false;
   storefront.addItem.mockReset().mockResolvedValue(undefined);
 });
 
@@ -37,10 +43,36 @@ describe("ProductListing", () => {
     expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith("apple");
   });
 
-  it("처리 중 담기 버튼을 모두 비활성화한다", () => {
-    storefront.pending = true;
+  it("요청 잠금 중 상품 링크와 버튼 DOM 및 색상 클래스를 유지한다", () => {
+    storefront.interactionLocked = true;
     render(<ProductListing products={products} />);
-    screen.getAllByRole("button").forEach((button) => expect(button).toBeDisabled());
+    screen.getAllByRole("button").forEach((button) => {
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveAttribute("aria-disabled", "true");
+    });
+    screen.getAllByRole("link").forEach((link) => expect(link).toHaveAttribute("aria-disabled", "true"));
+  });
+
+  it("클릭한 상품 카드만 진행 상태를 표시하고 다른 카드의 DOM을 유지한다", async () => {
+    const request = deferred();
+    storefront.addItem.mockReturnValueOnce(request.promise);
+    const { rerender } = render(<ProductListing products={products} />);
+    const first = screen.getByRole("button", { name: `${products[0].name} 담기` });
+    const second = screen.getByRole("button", { name: `${products[1].name} 담기` });
+    const secondClassName = second.className;
+
+    fireEvent.click(first);
+    expect(first).toHaveAttribute("aria-busy", "true");
+    expect(second).not.toHaveAttribute("aria-busy");
+
+    storefront.interactionLocked = true;
+    rerender(<ProductListing products={products} />);
+    expect(screen.getByRole("button", { name: `${products[1].name} 담기` })).toBe(second);
+    expect(second).toHaveClass(secondClassName);
+    expect(second).toHaveAttribute("aria-disabled", "true");
+    expect(second).not.toBeDisabled();
+
+    await act(async () => request.resolve());
   });
 
   it("상품이 없으면 빈 목록을 안내한다", () => {
@@ -78,9 +110,14 @@ describe("ProductDetail", () => {
     expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith("apple", 2);
   });
 
-  it("처리 중 상세 수량 조절과 담기를 잠근다", () => {
-    storefront.pending = true;
+  it("요청 잠금 중 상세 조작의 DOM을 유지하고 경계값만 native disabled로 표시한다", () => {
+    storefront.interactionLocked = true;
     render(<ProductDetail product={products[0]} />);
-    screen.getAllByRole("button").forEach((button) => expect(button).toBeDisabled());
+    expect(screen.getByRole("button", { name: `${products[0].name} 수량 줄이기` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: `${products[0].name} 수량 늘리기` })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: `${products[0].name} 수량 늘리기` })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: `${products[0].name} 1개 담기` })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: `${products[0].name} 1개 담기` })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("link", { name: "장바구니 보기" })).toHaveAttribute("href", "/cart");
   });
 });

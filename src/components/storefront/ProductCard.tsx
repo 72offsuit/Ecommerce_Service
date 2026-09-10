@@ -5,14 +5,16 @@ import { formatWon } from "@/lib/commerce/format";
 import { ActionButton, StoreLink } from "./Controls";
 import ProductImage from "./ProductImage";
 import { useStorefront } from "./StorefrontProvider";
+import useLocalAction from "./useLocalAction";
 import styles from "./ProductCard.module.css";
 
 export default function ProductCard({ product }: { product: PurchaseProduct }) {
-  const { pending, addItem } = useStorefront();
+  const { interactionLocked, addItem } = useStorefront();
+  const { isPending, runAction } = useLocalAction(interactionLocked);
 
   return (
     <article className={styles.product} aria-label={product.name}>
-      <StoreLink href={`/products/${product.id}`} disabled={pending} aria-label={`${product.name} 상세 보기`} className={styles.productLink}>
+      <StoreLink href={`/products/${product.id}`} locked={interactionLocked} aria-label={`${product.name} 상세 보기`} className={styles.productLink}>
         <div className={styles.imageFrame}><ProductImage product={product} /></div>
         <div className={styles.info}>
           <h3 className={styles.productName}>{product.name}</h3>
@@ -21,9 +23,10 @@ export default function ProductCard({ product }: { product: PurchaseProduct }) {
       </StoreLink>
       <ActionButton
         variant="secondary"
-        disabled={pending}
+        locked={interactionLocked}
+        aria-busy={isPending || undefined}
         aria-label={`${product.name} 담기`}
-        onClick={() => void addItem(product.id)}
+        onClick={() => runAction(() => addItem(product.id))}
       >
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 3h2l2 13h12l2-9H6" />

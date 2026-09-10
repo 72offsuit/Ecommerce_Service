@@ -9,7 +9,7 @@ import styles from "./shell.module.css";
 
 export default function StoreShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { users, state, pending, switchingUserId, error, notice, selectUser } = useStorefront();
+  const { users, state, interactionLocked, error, notice, selectUser } = useStorefront();
   const quantity = state.cart.items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
@@ -23,43 +23,43 @@ export default function StoreShell({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className={`${styles.container} ${styles.headerRow}`}>
-          <StoreLink href="/" disabled={pending} className={styles.brand} aria-label="장보기 홈">
+          <StoreLink href="/" locked={interactionLocked} className={styles.brand} aria-label="장보기 홈">
             장보기<span aria-hidden="true">.</span>
           </StoreLink>
           <div className={styles.utilities}>
             <UserMenu
               users={users}
-              activeUserId={switchingUserId ?? state.user.id}
-              pending={pending}
+              activeUserId={state.user.id}
+              interactionLocked={interactionLocked}
               onSelect={selectUser}
             />
-            <StoreLink href="/cart" disabled={pending} className={styles.cartLink} aria-label={`장바구니 ${switchingUserId ? "" : `${quantity}개`}`.trim()}>
+            <StoreLink href="/cart" locked={interactionLocked} className={styles.cartLink} aria-label={`장바구니 ${quantity}개`}>
               <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 3h2l2 13h12l2-9H6" />
                 <circle cx="9" cy="20" r="1" />
                 <circle cx="18" cy="20" r="1" />
               </svg>
               <span>장바구니</span>
-              {!switchingUserId && <span className={styles.cartCount}>{quantity}</span>}
+              <span className={styles.cartCount}>{quantity}</span>
             </StoreLink>
           </div>
         </div>
         <nav className={`${styles.container} ${styles.navigation}`} aria-label="주요 메뉴">
-          <StoreLink href="/" disabled={pending} aria-current={pathname === "/" ? "page" : undefined}>홈</StoreLink>
-          <StoreLink href="/#all-products" disabled={pending}>전체 상품</StoreLink>
-          <StoreLink href="/cart" disabled={pending} aria-current={pathname === "/cart" ? "page" : undefined}>장바구니</StoreLink>
+          <StoreLink href="/" locked={interactionLocked} aria-current={pathname === "/" ? "page" : undefined}>홈</StoreLink>
+          <StoreLink href="/#all-products" locked={interactionLocked}>전체 상품</StoreLink>
+          <StoreLink href="/cart" locked={interactionLocked} aria-current={pathname === "/cart" ? "page" : undefined}>장바구니</StoreLink>
         </nav>
       </header>
       <main id="store-content" className={`${styles.container} ${styles.content}`}>
-        {pending && <p role="status" className={styles.progress}>{switchingUserId ? "선택한 사용자의 장바구니를 불러오는 중입니다." : "요청을 처리하고 있습니다."}</p>}
+        <p role="status" aria-live="polite" className={styles.visuallyHidden}>{interactionLocked ? "요청을 처리하고 있습니다." : ""}</p>
         {error && <p role="alert" className={styles.error}>{error}</p>}
-        {notice && !switchingUserId && (
+        {notice && (
           <div role="status" className={styles.notice}>
             <p>{notice}</p>
-            <StoreLink href="/cart" disabled={pending}>장바구니 보기</StoreLink>
+            <StoreLink href="/cart" locked={interactionLocked}>장바구니 보기</StoreLink>
           </div>
         )}
-        {!switchingUserId && children}
+        {children}
       </main>
       <footer className={styles.footer}>
         <div className={`${styles.container} ${styles.footerContent}`}>

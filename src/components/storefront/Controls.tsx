@@ -7,19 +7,33 @@ import styles from "./controls.module.css";
 type Variant = "primary" | "secondary";
 
 export function ActionButton({
-  variant = "primary", className = "", type = "button", ...props
-}: ComponentProps<"button"> & { variant?: Variant }) {
-  return <button {...props} type={type} className={`${styles.button} ${styles[variant]} ${className}`} />;
+  variant = "primary", locked = false, className = "", type = "button", onClick, "aria-disabled": ariaDisabled, ...props
+}: ComponentProps<"button"> & { variant?: Variant; locked?: boolean }) {
+  return (
+    <button
+      {...props}
+      type={type}
+      aria-disabled={locked ? true : ariaDisabled}
+      onClick={locked ? (event) => event.preventDefault() : onClick}
+      className={`${styles.button} ${styles[variant]} ${locked ? styles.locked : ""} ${className}`}
+    />
+  );
 }
 
 export function StoreLink({
-  variant, disabled = false, className = "", children, ...props
-}: ComponentProps<typeof Link> & { variant?: Variant; disabled?: boolean }) {
+  variant, locked = false, className = "", children, onClick, onAuxClick, ...props
+}: ComponentProps<typeof Link> & { variant?: Variant; locked?: boolean }) {
   const appearance = variant ? `${styles.button} ${styles[variant]}` : styles.textLink;
 
-  if (disabled) {
-    return <span role="link" aria-disabled="true" aria-label={props["aria-label"]} aria-current={props["aria-current"]} className={`${appearance} ${styles.disabled} ${className}`}>{children}</span>;
-  }
-
-  return <Link {...props} className={`${appearance} ${className}`}>{children}</Link>;
+  return (
+    <Link
+      {...props}
+      aria-disabled={locked ? true : props["aria-disabled"]}
+      onClick={locked ? (event) => event.preventDefault() : onClick}
+      onAuxClick={locked ? (event) => event.preventDefault() : onAuxClick}
+      className={`${appearance} ${locked ? styles.locked : ""} ${className}`}
+    >
+      {children}
+    </Link>
+  );
 }

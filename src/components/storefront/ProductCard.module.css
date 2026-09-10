@@ -53,7 +53,7 @@
   color: var(--ds-colors-text);
 }
 
-.product > button:hover:not(:disabled) {
+.product > button:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--ds-colors-primary);
   color: var(--ds-colors-primary);
 }
