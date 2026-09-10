@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PurchaseState } from "@/lib/commerce/types";
@@ -61,8 +61,7 @@ function setContext(overrides: Partial<ReturnType<typeof useStorefront>> = {}) {
   const value: ReturnType<typeof useStorefront> = {
     users,
     state: makeState(),
-    pending: false,
-    switchingUserId: undefined,
+    interactionLocked: false,
     error: undefined,
     notice: undefined,
     selectUser: vi.fn().mockResolvedValue(undefined),
@@ -101,17 +100,21 @@ describe("장바구니 페이지", () => {
     expect(context.placeOrder).not.toHaveBeenCalled();
   });
 
-  it("수량 경계와 처리 중에는 관련 조작을 비활성화한다", () => {
+  it("수량 경계만 native disabled로 표시하고 요청 잠금 중 DOM을 유지한다", () => {
     setContext({ state: makeState(1) });
     const { rerender } = render(<CartPage />);
     expect(screen.getByRole("button", { name: `${productName} 수량 줄이기` })).toBeDisabled();
     setContext({ state: makeState(99) });
     rerender(<CartPage />);
     expect(screen.getByRole("button", { name: `${productName} 수량 늘리기` })).toBeDisabled();
-    setContext({ pending: true });
+    setContext({ interactionLocked: true });
     rerender(<CartPage />);
-    for (const button of screen.getAllByRole("button")) expect(button).toBeDisabled();
-    expect(screen.queryByRole("link", { name: "주문 확인하기" })).not.toBeInTheDocument();
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveAttribute("aria-disabled", "true");
+    }
+    expect(screen.getByRole("link", { name: "주문 확인하기" })).toHaveAttribute("href", "/checkout");
+    expect(screen.getByRole("link", { name: "주문 확인하기" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("빈 장바구니에서는 주문 진행 없이 상품 목록을 안내한다", () => {
@@ -122,12 +125,22 @@ describe("장바구니 페이지", () => {
     expect(screen.queryByRole("link", { name: "주문 확인하기" })).not.toBeInTheDocument();
   });
 
-  it("사용자 전환 중에는 이전 사용자의 상품과 금액을 숨긴다", () => {
-    setContext({ pending: true, switchingUserId: "b" });
+  it("빈 장바구니에서 사용자 전환 중 상품 링크의 DOM을 유지하고 이동을 막는다", () => {
+    setContext({ state: makeState(0), interactionLocked: true });
     render(<CartPage />);
-    expect(screen.queryByText(productName)).not.toBeInTheDocument();
-    expect(screen.queryByText("13,800원")).not.toBeInTheDocument();
-    expect(screen.queryByText("사용자 A님의 장바구니")).not.toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "상품 둘러보기" });
+    expect(link).toHaveAttribute("href", "/");
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(fireEvent.click(link)).toBe(false);
+  });
+
+  it("요청 잠금 중에도 이전 사용자의 상품과 금액을 그대로 표시한다", () => {
+    setContext({ interactionLocked: true });
+    render(<CartPage />);
+    expect(screen.getByText(productName)).toBeInTheDocument();
+    expect(screen.getAllByText("13,800원").length).toBeGreaterThan(0);
+    expect(screen.getByText("사용자 A님의 장바구니")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "주문 확인하기" })).toBeInTheDocument();
   });
 
   it("쿠폰 할인을 반영한 최종 결제 금액을 표시한다", () => {
@@ -158,13 +171,29 @@ describe("주문 확인 페이지", () => {
     expect(context.placeOrder).toHaveBeenCalledTimes(1);
   });
 
-  it("주문 처리 중에는 주문과 장바구니 수정을 비활성화한다", () => {
-    setContext({ state: makeDiscountedState(), pending: true });
-    render(<CheckoutPage />);
-    expect(screen.getByRole("button", { name: "주문을 처리하고 있습니다" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "장바구니 수정하기" })).toBeDisabled();
-    expect(screen.queryByRole("link", { name: "장바구니 수정하기" })).not.toBeInTheDocument();
-    for (const radio of screen.getAllByRole("radio")) expect(radio).toBeDisabled();
+  it("주문 중 클릭한 버튼만 진행 상태를 표시하고 다른 컨트롤 DOM을 유지한다", async () => {
+    let resolve!: () => void;
+    const request = new Promise<void>((done) => { resolve = done; });
+    const context = setContext({ state: makeDiscountedState(), placeOrder: vi.fn().mockReturnValue(request) });
+    const { rerender } = render(<CheckoutPage />);
+    const orderButton = screen.getByRole("button", { name: "모의 주문하기" });
+    const editLink = screen.getByRole("link", { name: "장바구니 수정하기" });
+
+    fireEvent.click(orderButton);
+    expect(orderButton).toHaveAttribute("aria-busy", "true");
+    expect(editLink).toHaveAttribute("href", "/cart");
+
+    setContext({ state: makeDiscountedState(), interactionLocked: true, placeOrder: context.placeOrder });
+    rerender(<CheckoutPage />);
+    expect(screen.getByRole("button", { name: "모의 주문하기" })).toBe(orderButton);
+    expect(screen.getByRole("link", { name: "장바구니 수정하기" })).toBe(editLink);
+    expect(editLink).toHaveAttribute("aria-disabled", "true");
+    for (const radio of screen.getAllByRole("radio")) {
+      expect(radio).not.toBeDisabled();
+      expect(radio).toHaveAttribute("aria-disabled", "true");
+    }
+
+    await act(async () => resolve());
   });
 
   it("보유 쿠폰을 라디오 그룹으로 선택하거나 해제하고 서버가 계산한 금액을 표시한다", async () => {
@@ -189,16 +218,20 @@ describe("주문 확인 페이지", () => {
     expect(within(summary).getByText("10,800원")).toBeInTheDocument();
   });
 
-  it("빈 장바구니나 사용자 전환 중에는 주문할 수 없다", () => {
+  it("빈 장바구니에서는 주문할 수 없다", () => {
     setContext({ state: makeState(0) });
-    const { rerender } = render(<CheckoutPage />);
+    render(<CheckoutPage />);
     expect(screen.getByText("주문할 상품이 없습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "모의 주문하기" })).not.toBeInTheDocument();
-    setContext({ switchingUserId: "b", pending: true });
-    rerender(<CheckoutPage />);
-    expect(screen.queryByText(productName)).not.toBeInTheDocument();
-    expect(screen.queryByText("사용자 A")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "모의 주문하기" })).not.toBeInTheDocument();
+  });
+
+  it("빈 주문 화면에서 사용자 전환 중 상품 링크의 DOM을 유지하고 이동을 막는다", () => {
+    setContext({ state: makeState(0), interactionLocked: true });
+    render(<CheckoutPage />);
+    const link = screen.getByRole("link", { name: "상품 둘러보기" });
+    expect(link).toHaveAttribute("href", "/");
+    expect(link).toHaveAttribute("aria-disabled", "true");
+    expect(fireEvent.click(link)).toBe(false);
   });
 });
 
@@ -222,12 +255,9 @@ describe("주문 완료 페이지", () => {
     expect(screen.getByRole("link", { name: "계속 쇼핑하기" })).toHaveAttribute("href", "/");
   });
 
-  it("사용자 전환 중이거나 주문 소유자가 다르면 주문 정보를 표시하지 않는다", () => {
-    setContext({ switchingUserId: "b", pending: true });
-    const { rerender } = render(<OrderComplete order={order} />);
-    expect(screen.queryByText(order.id)).not.toBeInTheDocument();
+  it("주문 소유자가 다르면 주문 정보를 표시하지 않는다", () => {
     setContext({ state: { ...makeState(), user: users[1] } });
-    rerender(<OrderComplete order={order} />);
+    render(<OrderComplete order={order} />);
     expect(screen.queryByText(order.id)).not.toBeInTheDocument();
     expect(screen.queryByText("주문 당시 사과")).not.toBeInTheDocument();
   });

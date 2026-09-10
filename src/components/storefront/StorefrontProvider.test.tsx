@@ -70,8 +70,7 @@ function Consumer() {
   return (
     <>
       <output aria-label="구매 상태">{JSON.stringify(commerce.state)}</output>
-      <output aria-label="처리 상태">{commerce.pending ? "처리 중" : "대기"}</output>
-      <output aria-label="전환 사용자">{commerce.switchingUserId ?? "없음"}</output>
+      <output aria-label="입력 잠금">{commerce.interactionLocked ? "잠김" : "해제"}</output>
       {commerce.error ? <p role="alert">{commerce.error}</p> : null}
       {commerce.notice ? <p role="status">{commerce.notice}</p> : null}
       <button onClick={() => { void commerce.addItem("apple"); }}>1개 담기</button>
@@ -130,10 +129,10 @@ describe("StorefrontProvider", () => {
     expect(actions.setCoupon).not.toHaveBeenCalled();
     expect(actions.checkout).not.toHaveBeenCalled();
     expect(actions.selectUser).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("처리 상태")).toHaveTextContent("처리 중");
+    expect(screen.getByLabelText("입력 잠금")).toHaveTextContent("잠김");
     expectState(stateWith());
     await act(async () => pending.resolve({ ok: true, state: stateWith(3) }));
-    expect(screen.getByLabelText("처리 상태")).toHaveTextContent("대기");
+    expect(screen.getByLabelText("입력 잠금")).toHaveTextContent("해제");
     expectState(stateWith(3));
   });
 
@@ -161,7 +160,7 @@ describe("StorefrontProvider", () => {
     await user.click(screen.getByRole("button", { name: "주문" }));
     expectState(stateWith());
     expect(screen.getByRole("alert")).toHaveTextContent("주문을 저장하지 못했습니다.");
-    expect(screen.getByLabelText("처리 상태")).toHaveTextContent("대기");
+    expect(screen.getByLabelText("입력 잠금")).toHaveTextContent("해제");
     expect(navigation.push).not.toHaveBeenCalled();
     expect(navigation.replace).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "1개 담기" }));
@@ -177,7 +176,7 @@ describe("StorefrontProvider", () => {
     await user.click(screen.getByRole("button", { name: "주문" }));
     expectState(stateWith());
     expect(screen.getByRole("alert")).toHaveTextContent("처리 결과를 확인하지 못했습니다. 새로고침하여 장바구니를 확인한 뒤 다시 시도해 주세요.");
-    expect(screen.getByLabelText("처리 상태")).toHaveTextContent("대기");
+    expect(screen.getByLabelText("입력 잠금")).toHaveTextContent("해제");
     expect(navigation.push).not.toHaveBeenCalled();
   });
 
@@ -198,12 +197,12 @@ describe("StorefrontProvider", () => {
     const { user } = setup(actions);
     await user.click(screen.getByRole("button", { name: "사용자 B 선택" }));
     expect(actions.selectUser).toHaveBeenCalledWith("b");
-    expect(screen.getByLabelText("전환 사용자")).toHaveTextContent("b");
-    expect(screen.getByLabelText("처리 상태")).toHaveTextContent("처리 중");
+    expect(screen.getByLabelText("입력 잠금")).toHaveTextContent("잠김");
+    expectState(stateWith());
     expect(navigation.replace).not.toHaveBeenCalled();
     await act(async () => pending.resolve({ ok: true, state: stateWith(1, users[1]) }));
     expectState(stateWith(1, users[1]));
-    expect(screen.getByLabelText("전환 사용자")).toHaveTextContent("없음");
+    expect(screen.getByLabelText("입력 잠금")).toHaveTextContent("해제");
     expect(navigation.replace).toHaveBeenCalledWith("/");
     expect(navigation.push).not.toHaveBeenCalled();
   });
@@ -215,7 +214,6 @@ describe("StorefrontProvider", () => {
     const { user } = setup(actions);
     await user.click(screen.getByRole("button", { name: "사용자 B 선택" }));
     expectState(stateWith());
-    expect(screen.getByLabelText("전환 사용자")).toHaveTextContent("없음");
     expect(screen.getByRole("alert")).toHaveTextContent("사용자를 선택하지 못했습니다.");
     expect(navigation.replace).not.toHaveBeenCalled();
   });

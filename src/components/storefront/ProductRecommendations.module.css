@@ -80,7 +80,7 @@
   transition: background-color var(--ds-motion-duration) var(--ds-motion-easing);
 }
 
-.productLink:hover {
+.productLink:hover:not([aria-disabled="true"]) {
   background: var(--ds-colors-surface-muted);
 }
 
@@ -118,6 +118,7 @@
 }
 
 .addButton {
+  position: relative;
   display: grid;
   place-items: center;
   min-width: var(--ds-spacing-control-sm);
@@ -130,16 +131,46 @@
   transition: color var(--ds-motion-duration) var(--ds-motion-easing), border-color var(--ds-motion-duration) var(--ds-motion-easing), background-color var(--ds-motion-duration) var(--ds-motion-easing);
 }
 
-.addButton:hover:not(:disabled) {
+.addButton:hover:not(:disabled):not([aria-disabled="true"]) {
   color: var(--ds-colors-primary);
   border-color: color-mix(in srgb, var(--ds-colors-primary) 30%, var(--ds-colors-border));
   background: var(--ds-colors-surface-selected);
+}
+
+.addButton[aria-busy="true"] svg {
+  visibility: hidden;
+}
+
+.addButton[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--ds-spacing-base);
+  height: var(--ds-spacing-base);
+  border: 2px solid color-mix(in srgb, var(--ds-colors-primary) 30%, transparent);
+  border-top-color: var(--ds-colors-primary);
+  border-radius: var(--ds-rounded-full);
+  transform: translate(-50%, -50%);
+  animation: pending-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .addButton[aria-busy="true"]::after {
+    animation: none;
+  }
 }
 
 .addButton:disabled {
   color: var(--ds-colors-disabled-text);
   background: var(--ds-colors-disabled-background);
   cursor: not-allowed;
+}
+
+@keyframes pending-spin {
+  to {
+    rotate: 360deg;
+  }
 }
 
 @container storefront (max-width: 900px) {

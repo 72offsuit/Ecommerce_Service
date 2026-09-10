@@ -4,11 +4,14 @@ import { formatWon } from "@/lib/commerce/format";
 import { ActionButton, StoreLink } from "./Controls";
 import PurchaseSteps from "./PurchaseSteps";
 import { useStorefront } from "./StorefrontProvider";
+import useLocalAction from "./useLocalAction";
 import styles from "./flow.module.css";
 
 export default function CheckoutPage() {
-  const { state, pending, switchingUserId, setCoupon, placeOrder } = useStorefront();
+  const { state, interactionLocked, setCoupon, placeOrder } = useStorefront();
+  const { isPending, activeActionKey, runAction } = useLocalAction(interactionLocked);
   const { user, cart, coupons } = state;
+  const checkoutPending = isPending && activeActionKey === "checkout";
 
   return (
     <section className={styles.page}>
@@ -16,16 +19,14 @@ export default function CheckoutPage() {
         <h1>주문 확인</h1>
         <PurchaseSteps current="checkout" />
       </div>
-      {switchingUserId ? (
-        <p className={styles.empty}>선택한 사용자의 주문 정보를 불러오고 있습니다.</p>
-      ) : cart.items.length === 0 ? (
+      {cart.items.length === 0 ? (
         <div className={styles.empty}>
           <p>주문할 상품이 없습니다.</p>
           <p className={styles.muted}>장바구니에 상품을 담은 후 다시 확인해 주세요.</p>
-          <StoreLink href="/" variant="primary">상품 둘러보기</StoreLink>
+          <StoreLink href="/" variant="primary" locked={interactionLocked}>상품 둘러보기</StoreLink>
         </div>
       ) : (
-        <div className={styles.columns} aria-busy={pending}>
+        <div className={styles.columns}>
           <div className={styles.checkoutContent}>
             <section>
               <div className={styles.sectionHeading}>
@@ -45,7 +46,7 @@ export default function CheckoutPage() {
                 ))}
               </div>
               <div className={styles.editCart}>
-                {pending ? <ActionButton variant="secondary" disabled>장바구니 수정하기</ActionButton> : <StoreLink href="/cart" variant="secondary">장바구니 수정하기</StoreLink>}
+                <StoreLink href="/cart" variant="secondary" locked={interactionLocked}>장바구니 수정하기</StoreLink>
               </div>
             </section>
             <section>
@@ -56,13 +57,14 @@ export default function CheckoutPage() {
                 <fieldset className={styles.couponFieldset}>
                   <legend className={styles.visuallyHidden}>사용할 쿠폰 선택</legend>
                   <div className={styles.couponOptions}>
-                    <label className={styles.couponOption}>
+                    <label className={styles.couponOption} aria-busy={isPending && activeActionKey === "coupon:none" || undefined}>
                       <input
                         type="radio"
                         name="coupon"
                         checked={cart.selectedCoupon === null}
-                        disabled={pending}
-                        onChange={() => { void setCoupon(null); }}
+                        aria-disabled={interactionLocked || undefined}
+                        onClick={interactionLocked ? (event) => event.preventDefault() : undefined}
+                        onChange={() => runAction(() => setCoupon(null), "coupon:none")}
                       />
                       <span className={styles.couponOptionText}>쿠폰 사용 안 함</span>
                     </label>
@@ -74,15 +76,16 @@ export default function CheckoutPage() {
                         : undefined;
 
                       return (
-                        <label key={coupon.id} className={styles.couponOption}>
+                        <label key={coupon.id} className={styles.couponOption} aria-busy={isPending && activeActionKey === `coupon:${coupon.id}` || undefined}>
                           <input
                             type="radio"
                             name="coupon"
                             checked={selected}
-                            disabled={pending}
+                            aria-disabled={interactionLocked || undefined}
                             aria-label={`${coupon.name}, ${benefit}`}
                             aria-describedby={unavailableReason ? `coupon-${coupon.id}-reason` : undefined}
-                            onChange={() => { void setCoupon(coupon.id); }}
+                            onClick={interactionLocked ? (event) => event.preventDefault() : undefined}
+                            onChange={() => runAction(() => setCoupon(coupon.id), `coupon:${coupon.id}`)}
                           />
                           <span className={styles.couponOptionText}>
                             <span>{coupon.name}</span>
@@ -119,8 +122,8 @@ export default function CheckoutPage() {
               <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
               <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
             </dl>
-            <ActionButton disabled={pending} onClick={() => { void placeOrder(); }}>
-              {pending ? "주문을 처리하고 있습니다" : "모의 주문하기"}
+            <ActionButton locked={interactionLocked} aria-busy={checkoutPending || undefined} onClick={() => runAction(placeOrder, "checkout")}>
+              모의 주문하기
             </ActionButton>
             <p className={styles.muted}>상품과 수량을 확인해 주세요. 주문이 완료되면 장바구니가 비워집니다.</p>
           </aside>

@@ -9,8 +9,8 @@ import useHeroCarousel from "./useHeroCarousel";
 import styles from "./home.module.css";
 
 export default function HomeHero({ products }: { products: PurchaseProduct[] }) {
-  const { pending } = useStorefront();
-  const carousel = useHeroCarousel(heroBanners.length, pending);
+  const { interactionLocked } = useStorefront();
+  const carousel = useHeroCarousel(heroBanners.length, interactionLocked);
   const banner = heroBanners[carousel.activeIndex];
   const bannerProducts = banner.productIds.flatMap((id) => products.filter((product) => product.id === id));
 
@@ -37,8 +37,8 @@ export default function HomeHero({ products }: { products: PurchaseProduct[] }) 
               <li>간편한 모의 주문</li>
             </ul>
             <div className={styles.heroActions}>
-              <StoreLink href={banner.link.href} variant="primary" disabled={pending}>{banner.link.label}</StoreLink>
-              <StoreLink href="#all-products" disabled={pending}>전체 상품 보기</StoreLink>
+              <StoreLink href={banner.link.href} variant="primary" locked={interactionLocked}>{banner.link.label}</StoreLink>
+              <StoreLink href="#all-products" locked={interactionLocked}>전체 상품 보기</StoreLink>
             </div>
           </div>
           <div className={styles.heroArt} aria-hidden="true">
@@ -55,16 +55,16 @@ export default function HomeHero({ products }: { products: PurchaseProduct[] }) 
       <div className={styles.heroControls}>
         <div className={styles.heroDots}>
           {heroBanners.map((slide, index) => (
-            <button key={slide.id} type="button" className={styles.heroDot} aria-label={`${index + 1}번 배너 보기`} aria-current={index === carousel.activeIndex ? "true" : undefined} disabled={pending} onClick={() => carousel.showSlide(index)}>
+            <button key={slide.id} type="button" className={styles.heroDot} aria-label={`${index + 1}번 배너 보기`} aria-current={index === carousel.activeIndex ? "true" : undefined} aria-disabled={interactionLocked || undefined} onClick={interactionLocked ? undefined : () => carousel.showSlide(index)}>
               <span />
             </button>
           ))}
         </div>
         <div className={styles.heroNavigation}>
           <span className={styles.heroCount} aria-hidden="true">{carousel.activeIndex + 1} / {heroBanners.length}</span>
-          <button type="button" aria-label="이전 배너" disabled={pending} onClick={() => carousel.showSlide(carousel.activeIndex - 1)}>‹</button>
-          <button type="button" aria-label="다음 배너" disabled={pending} onClick={() => carousel.showSlide(carousel.activeIndex + 1)}>›</button>
-          <button type="button" aria-label={carousel.autoplayEnabled ? "자동 전환 일시정지" : "자동 전환 재생"} disabled={pending} onClick={carousel.toggleAutoplay}>
+          <button type="button" aria-label="이전 배너" aria-disabled={interactionLocked || undefined} onClick={interactionLocked ? undefined : () => carousel.showSlide(carousel.activeIndex - 1)}>‹</button>
+          <button type="button" aria-label="다음 배너" aria-disabled={interactionLocked || undefined} onClick={interactionLocked ? undefined : () => carousel.showSlide(carousel.activeIndex + 1)}>›</button>
+          <button type="button" aria-label={carousel.autoplayEnabled ? "자동 전환 일시정지" : "자동 전환 재생"} aria-disabled={interactionLocked || undefined} onClick={interactionLocked ? undefined : carousel.toggleAutoplay}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
               {carousel.autoplayEnabled ? <path d="M4 3h3v10H4zm5 0h3v10H9z" /> : <path d="m4 2 10 6-10 6z" />}
             </svg>

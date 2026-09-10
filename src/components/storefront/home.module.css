@@ -218,7 +218,7 @@
   cursor: pointer;
 }
 
-.heroControls button:hover:not(:disabled) {
+.heroControls button:hover:not(:disabled):not([aria-disabled="true"]) {
   background: rgb(255 255 255 / 0.72);
 }
 

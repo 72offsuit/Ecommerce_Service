@@ -3,6 +3,7 @@
 }
 
 .trigger {
+  position: relative;
   display: grid;
   place-items: center;
   width: var(--ds-spacing-control-md);
@@ -15,9 +16,33 @@
   transition: background-color var(--ds-motion-duration) var(--ds-motion-easing), border-color var(--ds-motion-duration) var(--ds-motion-easing);
 }
 
-.trigger:hover:not(:disabled) {
+.trigger:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--ds-colors-border);
   background: var(--ds-colors-surface-muted);
+}
+
+.trigger[aria-busy="true"] svg {
+  visibility: hidden;
+}
+
+.trigger[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--ds-spacing-base);
+  height: var(--ds-spacing-base);
+  border: 2px solid color-mix(in srgb, var(--ds-colors-primary) 30%, transparent);
+  border-top-color: var(--ds-colors-primary);
+  border-radius: var(--ds-rounded-full);
+  transform: translate(-50%, -50%);
+  animation: pending-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger[aria-busy="true"]::after {
+    animation: none;
+  }
 }
 
 .trigger[aria-expanded="true"] {
@@ -92,4 +117,10 @@
   background: var(--ds-colors-primary);
   font-size: var(--ds-typography-caption-font-size);
   font-weight: var(--ds-typography-label-md-font-weight);
+}
+
+@keyframes pending-spin {
+  to {
+    rotate: 360deg;
+  }
 }

@@ -8,9 +8,9 @@ import { useStorefront } from "./StorefrontProvider";
 import styles from "./flow.module.css";
 
 export default function OrderComplete({ order }: { order: Order }) {
-  const { state, switchingUserId } = useStorefront();
+  const { state, interactionLocked } = useStorefront();
 
-  if (switchingUserId || state.user.id !== order.userId) {
+  if (state.user.id !== order.userId) {
     return <p className={styles.empty}>선택한 사용자의 화면으로 이동하고 있습니다.</p>;
   }
 
@@ -49,7 +49,7 @@ export default function OrderComplete({ order }: { order: Order }) {
             <div><dt>배송비</dt><dd>{formatWon(order.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
             <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(order.totalKrw)}</dd></div>
           </dl>
-          <StoreLink href="/" variant="primary">계속 쇼핑하기</StoreLink>
+          <StoreLink href="/" variant="primary" locked={interactionLocked}>계속 쇼핑하기</StoreLink>
         </aside>
       </div>
     </section>

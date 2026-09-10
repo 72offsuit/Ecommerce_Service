@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import StoreShell from "./StoreShell";
@@ -6,8 +6,7 @@ import StoreShell from "./StoreShell";
 const storefront = vi.hoisted(() => ({
   users: [{ id: "a", name: "사용자 A" }, { id: "b", name: "사용자 B" }],
   state: { user: { id: "a", name: "사용자 A" }, cart: { items: [{ quantity: 2 }, { quantity: 3 }] } },
-  pending: false,
-  switchingUserId: undefined as string | undefined,
+  interactionLocked: false,
   error: undefined as string | undefined,
   notice: undefined as string | undefined,
   selectUser: vi.fn(),
@@ -17,9 +16,14 @@ const navigation = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 beforeEach(() => {
-  storefront.pending = false;
-  storefront.switchingUserId = undefined;
+  storefront.interactionLocked = false;
   storefront.error = undefined;
   storefront.notice = undefined;
   storefront.selectUser.mockReset().mockResolvedValue(undefined);
@@ -68,16 +72,29 @@ describe("StoreShell", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("전환 중 선택을 잠그고 이전 내용, 수량과 안내를 숨긴다", () => {
-    storefront.pending = true;
-    storefront.switchingUserId = "b";
+  it("사용자 전환 중 트리거만 진행 상태를 표시하고 기존 본문, 수량과 안내를 유지한다", async () => {
+    const request = deferred();
+    storefront.selectUser.mockReturnValueOnce(request.promise);
     storefront.notice = "상품을 담았습니다.";
-    render(<StoreShell>이전 사용자의 장바구니</StoreShell>);
-    expect(screen.getByRole("button", { name: "테스트 사용자 변경, 현재 사용자 B" })).toBeDisabled();
-    expect(screen.queryByText("이전 사용자의 장바구니")).not.toBeInTheDocument();
-    expect(screen.queryByText("상품을 담았습니다.")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "장바구니 5개" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("선택한 사용자의 장바구니를 불러오는 중입니다.");
+    const { rerender } = render(<StoreShell><p>이전 사용자의 장바구니</p></StoreShell>);
+    const content = screen.getByText("이전 사용자의 장바구니");
+    const cartLink = screen.getByRole("link", { name: "장바구니 5개" });
+    const trigger = screen.getByRole("button", { name: "테스트 사용자 변경, 현재 사용자 A" });
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "사용자 B" }));
+    storefront.interactionLocked = true;
+    rerender(<StoreShell><p>이전 사용자의 장바구니</p></StoreShell>);
+
+    expect(screen.getByText("이전 사용자의 장바구니")).toBe(content);
+    expect(screen.getByRole("link", { name: "장바구니 5개" })).toBe(cartLink);
+    expect(screen.getByText("상품을 담았습니다.")).toBeInTheDocument();
+    expect(trigger).not.toBeDisabled();
+    expect(trigger).toHaveAttribute("aria-disabled", "true");
+    expect(trigger).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("요청을 처리하고 있습니다.")).toBeInTheDocument();
+
+    await act(async () => request.resolve());
   });
 
   it("오류와 담기 결과 및 장바구니 이동을 안내한다", () => {
@@ -85,7 +102,7 @@ describe("StoreShell", () => {
     storefront.notice = "상품을 장바구니에 담았습니다.";
     render(<StoreShell>상품 화면</StoreShell>);
     expect(screen.getByRole("alert")).toHaveTextContent("처리 결과를 확인해 주세요.");
-    expect(screen.getByRole("status")).toHaveTextContent("상품을 장바구니에 담았습니다.");
+    expect(screen.getByText("상품을 장바구니에 담았습니다.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "장바구니 보기" })).toHaveAttribute("href", "/cart");
   });
 });

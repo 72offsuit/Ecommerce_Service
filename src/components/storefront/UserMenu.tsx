@@ -2,20 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { TestUser } from "@/lib/commerce/types";
+import useLocalAction from "./useLocalAction";
 import styles from "./UserMenu.module.css";
 
 type Props = {
   users: TestUser[];
   activeUserId: string;
-  pending: boolean;
-  onSelect: (userId: string) => Promise<unknown>;
+  interactionLocked: boolean;
+  onSelect: (userId: string) => Promise<void>;
 };
 
-export default function UserMenu({ users, activeUserId, pending, onSelect }: Props) {
+export default function UserMenu({ users, activeUserId, interactionLocked, onSelect }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const activeUser = users.find((user) => user.id === activeUserId) ?? users[0];
+  const { isPending, runAction } = useLocalAction(interactionLocked);
 
   useEffect(() => {
     if (!open) return;
@@ -46,8 +48,9 @@ export default function UserMenu({ users, activeUserId, pending, onSelect }: Pro
         aria-label={`테스트 사용자 변경, 현재 ${activeUser?.name ?? "사용자 없음"}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        disabled={pending}
-        onClick={() => setOpen((current) => !current)}
+        aria-disabled={interactionLocked || undefined}
+        aria-busy={isPending || undefined}
+        onClick={interactionLocked ? undefined : () => setOpen((current) => !current)}
       >
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="8" r="4" />
@@ -65,10 +68,11 @@ export default function UserMenu({ users, activeUserId, pending, onSelect }: Pro
                 role="menuitemradio"
                 aria-checked={selected}
                 className={styles.menuItem}
-                disabled={pending}
+                aria-disabled={interactionLocked || undefined}
                 onClick={() => {
+                  if (interactionLocked) return;
                   setOpen(false);
-                  void onSelect(user.id);
+                  runAction(() => onSelect(user.id));
                 }}
               >
                 <span>{user.name}</span>

@@ -16,13 +16,13 @@ function environmentPausesRotation() {
   return document.hidden || (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 }
 
-export default function useHeroCarousel(count: number, pending: boolean) {
+export default function useHeroCarousel(count: number, interactionLocked: boolean) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [autoplayEnabled, setAutoplayEnabled] = useState(true);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const environmentPaused = useSyncExternalStore(subscribeEnvironment, environmentPausesRotation, () => true);
-  const rotating = autoplayEnabled && !hovered && !focused && !environmentPaused && !pending;
+  const rotating = autoplayEnabled && !hovered && !focused && !environmentPaused && !interactionLocked;
 
   useEffect(() => {
     if (!rotating || count < 2) return;
