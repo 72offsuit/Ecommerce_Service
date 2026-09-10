@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openDatabase } from "../src/lib/server/commerce/database";
 import { getCart } from "../src/lib/server/commerce/cart";
 import { listOrders } from "../src/lib/server/commerce/orders";
@@ -7,6 +7,51 @@ import { listProducts } from "../src/lib/server/commerce/catalog";
 const userA = "test-user-1";
 const userB = "test-user-2";
 const userC = "test-user-3";
+const stabilityViewports = [
+  { name: "desktop", width: 1280, height: 720 },
+  { name: "mobile", width: 390, height: 844 },
+];
+
+async function holdNextServerAction(page: Page) {
+  let release!: () => void;
+  let actionSeen!: () => void;
+  let actionCount = 0;
+  const gate = new Promise<void>((done) => { release = done; });
+  const seen = new Promise<void>((done) => { actionSeen = done; });
+
+  await page.route("**/*", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || !request.headers()["next-action"]) {
+      await route.continue();
+      return;
+    }
+
+    actionCount += 1;
+    actionSeen();
+    await gate;
+    await route.continue();
+  });
+
+  return { seen, release, actionCount: () => actionCount };
+}
+
+async function documentBox(locator: Locator) {
+  return locator.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      x: rect.x + window.scrollX,
+      y: rect.y + window.scrollY,
+      width: rect.width,
+      height: rect.height,
+    };
+  });
+}
+
+async function waitForAnimations(locator: Locator) {
+  await locator.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
 
 test.beforeEach(async ({ page }, testInfo) => {
   const db = openDatabase(testInfo.config.metadata.databasePath);
@@ -119,6 +164,51 @@ test("사용자별 장바구니와 선택을 페이지 이동·새로고침·뒤
   await expect(userMenu).toHaveAccessibleName("테스트 사용자 변경, 현재 테스트 사용자 A");
   await expect(page.getByRole("article", { name: "사과 장바구니" })).toBeVisible();
 });
+
+for (const viewport of stabilityViewports) {
+  test(`지연된 담기 요청 중 클릭 영역만 진행 상태를 표시하고 주변 레이아웃을 유지한다 (${viewport.name})`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await page.goto("/");
+    const allProducts = page.getByRole("region", { name: "전체 상품", exact: true });
+    const appleCard = allProducts.getByRole("article", { name: "사과" });
+    const appleButton = appleCard.getByRole("button", { name: "사과 담기", exact: true });
+    const chickenButton = allProducts.getByRole("button", { name: "닭고기 담기", exact: true });
+    const chickenHandle = await chickenButton.elementHandle();
+
+    await appleButton.hover();
+    await waitForAnimations(appleCard);
+    const cardBefore = await documentBox(appleCard);
+    const sectionBefore = await documentBox(allProducts);
+    const chickenBefore = await chickenButton.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { color: style.color, backgroundColor: style.backgroundColor, borderColor: style.borderColor };
+    });
+    const heldAction = await holdNextServerAction(page);
+
+    try {
+      await appleButton.click();
+      await heldAction.seen;
+      await expect(appleButton).toHaveAttribute("aria-busy", "true");
+      await expect(chickenButton).toHaveAttribute("aria-disabled", "true");
+      await expect(chickenButton).not.toHaveAttribute("disabled");
+      expect(await documentBox(appleCard)).toEqual(cardBefore);
+      expect(await documentBox(allProducts)).toEqual(sectionBefore);
+      expect(await chickenHandle?.evaluate((element) => element.isConnected)).toBe(true);
+      expect(await chickenButton.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { color: style.color, backgroundColor: style.backgroundColor, borderColor: style.borderColor };
+      })).toEqual(chickenBefore);
+
+      await chickenButton.dispatchEvent("click");
+      expect(heldAction.actionCount()).toBe(1);
+    } finally {
+      heldAction.release();
+    }
+
+    await expect(appleButton).not.toHaveAttribute("aria-busy", "true");
+    await expect(page.getByRole("link", { name: "장바구니 1개", exact: true })).toBeVisible();
+  });
+}
 
 test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 내역에서 할인을 복원한다", async ({ page }, testInfo) => {
   await page.goto("/");
