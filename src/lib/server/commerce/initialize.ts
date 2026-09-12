@@ -8,6 +8,23 @@ export function initializeDatabase(db: DatabaseSync): void {
   try {
     db.exec(schema);
 
+    const orderColumnNames = new Set(
+      (db.prepare("PRAGMA table_info(orders)").all() as { name: string }[])
+        .map(({ name }) => name),
+    );
+    if (!orderColumnNames.has("subtotal_krw")) {
+      db.exec(`ALTER TABLE orders ADD COLUMN subtotal_krw INTEGER
+        CHECK (subtotal_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})`);
+    }
+    if (!orderColumnNames.has("discount_krw")) {
+      db.exec(`ALTER TABLE orders ADD COLUMN discount_krw INTEGER
+        CHECK (discount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})`);
+    }
+    if (!orderColumnNames.has("shipping_krw")) {
+      db.exec(`ALTER TABLE orders ADD COLUMN shipping_krw INTEGER
+        CHECK (shipping_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})`);
+    }
+
     const insertUser = db.prepare(`
       INSERT INTO users (id, name) VALUES (?, ?)
       ON CONFLICT (id) DO NOTHING
