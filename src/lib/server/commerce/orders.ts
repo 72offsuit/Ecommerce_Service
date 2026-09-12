@@ -3,7 +3,11 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Coupon, NewOrder, Order, OrderItem } from "./models.ts";
 import { assertAmount } from "./validation.ts";
 
-type OrderRecord = Pick<Order, "id" | "userId" | "createdAt" | "totalKrw">;
+type OrderRecord = Pick<Order, "id" | "userId" | "createdAt" | "totalKrw"> & {
+  subtotalKrw: number | null;
+  discountKrw: number | null;
+  shippingKrw: number | null;
+};
 
 type OrderCouponRecord = {
   id: string;
@@ -11,11 +15,11 @@ type OrderCouponRecord = {
   kind: "fixed" | "rate";
   amountKrw: number | null;
   rateBps: number | null;
-  subtotalKrw: number;
-  discountKrw: number;
 };
 
-const orderColumns = "id, user_id AS userId, created_at AS createdAt, total_krw AS totalKrw";
+const orderColumns = `id, user_id AS userId, created_at AS createdAt,
+  subtotal_krw AS subtotalKrw, discount_krw AS discountKrw,
+  shipping_krw AS shippingKrw, total_krw AS totalKrw`;
 
 function getOrderItems(db: DatabaseSync, orderId: string): OrderItem[] {
   return db.prepare(`
@@ -27,52 +31,58 @@ function getOrderItems(db: DatabaseSync, orderId: string): OrderItem[] {
 function getOrderCoupon(
   db: DatabaseSync,
   orderId: string,
-): { coupon: Coupon; subtotalKrw: number; discountKrw: number } | null {
+): Coupon | null {
   const record = db.prepare(`
-    SELECT coupon_id AS id, name, kind, amount_krw AS amountKrw, rate_bps AS rateBps,
-      subtotal_krw AS subtotalKrw, discount_krw AS discountKrw
+    SELECT coupon_id AS id, name, kind, amount_krw AS amountKrw, rate_bps AS rateBps
     FROM order_coupon_snapshots WHERE order_id = ?
   `).get(orderId) as OrderCouponRecord | undefined;
   if (!record) {
     return null;
   }
   if (record.kind === "fixed" && record.amountKrw !== null) {
-    return {
-      coupon: { id: record.id, name: record.name, kind: record.kind, amountKrw: record.amountKrw },
-      subtotalKrw: record.subtotalKrw,
-      discountKrw: record.discountKrw,
-    };
+    return { id: record.id, name: record.name, kind: record.kind, amountKrw: record.amountKrw };
   }
   if (record.kind === "rate" && record.rateBps !== null) {
-    return {
-      coupon: { id: record.id, name: record.name, kind: record.kind, rateBps: record.rateBps },
-      subtotalKrw: record.subtotalKrw,
-      discountKrw: record.discountKrw,
-    };
+    return { id: record.id, name: record.name, kind: record.kind, rateBps: record.rateBps };
   }
   throw new Error("주문 쿠폰 데이터가 올바르지 않습니다.");
 }
 
 function hydrateOrder(db: DatabaseSync, record: OrderRecord): Order {
-  const snapshot = getOrderCoupon(db, record.id);
-  if (!snapshot) {
+  const coupon = getOrderCoupon(db, record.id);
+  const items = getOrderItems(db, record.id);
+  const { subtotalKrw, discountKrw, shippingKrw } = record;
+  if (subtotalKrw === null && discountKrw === null && shippingKrw === null) {
     return {
       ...record,
-      items: getOrderItems(db, record.id),
-      subtotalKrw: record.totalKrw,
-      discountKrw: 0,
-      shippingKrw: 0,
-      coupon: null,
+      subtotalKrw: null,
+      discountKrw: null,
+      shippingKrw: null,
+      items,
+      coupon,
     };
   }
-  const shippingKrw = assertAmount(record.totalKrw - snapshot.subtotalKrw + snapshot.discountKrw);
+  if (subtotalKrw === null || discountKrw === null || shippingKrw === null) {
+    throw new Error("주문 금액 데이터가 올바르지 않습니다.");
+  }
+  const validatedSubtotalKrw = assertAmount(subtotalKrw);
+  const validatedDiscountKrw = assertAmount(discountKrw);
+  const validatedShippingKrw = assertAmount(shippingKrw);
+  const totalKrw = assertAmount(record.totalKrw);
+  const calculatedTotalKrw = assertAmount(
+    assertAmount(validatedSubtotalKrw + validatedShippingKrw) - validatedDiscountKrw,
+  );
+  if (calculatedTotalKrw !== totalKrw) {
+    throw new Error("주문 금액 합계가 일치하지 않습니다.");
+  }
   return {
     ...record,
-    items: getOrderItems(db, record.id),
-    subtotalKrw: snapshot.subtotalKrw,
-    discountKrw: snapshot.discountKrw,
-    shippingKrw,
-    coupon: snapshot.coupon,
+    items,
+    subtotalKrw: validatedSubtotalKrw,
+    discountKrw: validatedDiscountKrw,
+    shippingKrw: validatedShippingKrw,
+    totalKrw,
+    coupon,
   };
 }
 
@@ -105,7 +115,10 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
   const discountKrw = assertAmount(input.discountKrw);
   const shippingKrw = assertAmount(input.shippingKrw);
   const totalKrw = assertAmount(input.totalKrw);
-  if (assertAmount(subtotalKrw + shippingKrw) - discountKrw !== totalKrw) {
+  const calculatedTotalKrw = assertAmount(
+    assertAmount(subtotalKrw + shippingKrw) - discountKrw,
+  );
+  if (calculatedTotalKrw !== totalKrw) {
     throw new Error("주문 금액 합계가 일치하지 않습니다.");
   }
   if (discountKrw > 0 && !input.coupon) {
@@ -118,8 +131,10 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
 
   try {
     db.prepare(`
-      INSERT INTO orders (id, user_id, created_at, total_krw) VALUES (?, ?, ?, ?)
-    `).run(id, input.userId, createdAt, input.totalKrw);
+      INSERT INTO orders (
+        id, user_id, created_at, subtotal_krw, discount_krw, shipping_krw, total_krw
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, input.userId, createdAt, subtotalKrw, discountKrw, shippingKrw, totalKrw);
 
     const insertItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, name, unit_price_krw, quantity)

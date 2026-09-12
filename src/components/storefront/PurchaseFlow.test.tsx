@@ -251,8 +251,35 @@ describe("주문 완료 페이지", () => {
     expect(within(summary).getByText(fixedCoupon.name)).toBeInTheDocument();
     expect(within(summary).getByText("-3,000원")).toBeInTheDocument();
     expect(within(summary).getByText("9,000원")).toBeInTheDocument();
+    expect(within(summary).getByText("(무료)")).toBeInTheDocument();
     expect(within(summary).getByText("최종 결제 금액")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "계속 쇼핑하기" })).toHaveAttribute("href", "/");
+  });
+
+  it("기존 주문의 결손 세부 금액을 알 수 없음으로 표시한다", () => {
+    setContext();
+    render(<OrderComplete order={{
+      ...order,
+      subtotalKrw: null,
+      discountKrw: null,
+      shippingKrw: null,
+    }} />);
+    const summary = screen.getByRole("complementary", { name: "완료된 주문 정보" });
+    expect(within(summary).getAllByText("알 수 없음")).toHaveLength(3);
+    expect(within(summary).queryByText("(무료)")).not.toBeInTheDocument();
+    expect(within(summary).getByText("9,000원")).toBeInTheDocument();
+  });
+
+  it("배송비가 0원이 아닌 주문에는 무료 표시를 하지 않는다", () => {
+    setContext();
+    render(<OrderComplete order={{
+      ...order,
+      shippingKrw: 3000,
+      totalKrw: 12000,
+    }} />);
+    const summary = screen.getByRole("complementary", { name: "완료된 주문 정보" });
+    expect(within(summary).getByText("3,000원")).toBeInTheDocument();
+    expect(within(summary).queryByText("(무료)")).not.toBeInTheDocument();
   });
 
   it("주문 소유자가 다르면 주문 정보를 표시하지 않는다", () => {

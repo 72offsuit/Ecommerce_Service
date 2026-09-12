@@ -39,7 +39,12 @@ export type NewOrder = {
   items: OrderItem[];
 };
 
-export type Order = NewOrder & {
+type OrderDetails = Omit<NewOrder, "subtotalKrw" | "discountKrw" | "shippingKrw"> & {
   id: string;
   createdAt: string;
 };
+
+export type Order = OrderDetails & (
+  | { subtotalKrw: number; discountKrw: number; shippingKrw: number }
+  | { subtotalKrw: null; discountKrw: null; shippingKrw: null }
+);

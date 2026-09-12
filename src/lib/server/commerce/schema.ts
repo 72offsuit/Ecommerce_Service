@@ -50,6 +50,9 @@ export const schema = `
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id),
     created_at TEXT NOT NULL,
+    subtotal_krw INTEGER CHECK (subtotal_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    discount_krw INTEGER CHECK (discount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    shipping_krw INTEGER CHECK (shipping_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
     total_krw INTEGER NOT NULL CHECK (total_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})
   ) STRICT;
 

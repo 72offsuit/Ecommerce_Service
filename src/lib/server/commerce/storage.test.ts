@@ -110,6 +110,106 @@ describe("커머스 데이터 저장", () => {
     });
   });
 
+  it("구형 orders 스키마를 멱등하게 확장하고 기존 주문의 결손 금액을 보존한다", () => {
+    db.close();
+    databasePath = join(directory, "legacy.sqlite");
+    db = openDatabase(databasePath);
+    db.exec(`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE products (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        price_krw INTEGER NOT NULL,
+        image_url TEXT NOT NULL,
+        source_id INTEGER NOT NULL UNIQUE,
+        source_url TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE orders (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        total_krw INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE order_items (
+        order_id TEXT NOT NULL REFERENCES orders(id),
+        product_id TEXT NOT NULL REFERENCES products(id),
+        name TEXT NOT NULL,
+        unit_price_krw INTEGER NOT NULL,
+        quantity INTEGER NOT NULL,
+        PRIMARY KEY (order_id, product_id)
+      ) STRICT;
+      INSERT INTO users (id, name) VALUES ('legacy-user', '기존 사용자');
+      INSERT INTO products (
+        id, name, price_krw, image_url, source_id, source_url
+      ) VALUES (
+        'legacy-product', '기존 상품', 5000, 'https://example.com/product.webp', 999,
+        'https://example.com/product'
+      );
+      INSERT INTO orders (id, user_id, created_at, total_krw) VALUES
+        ('legacy-order-1', 'legacy-user', '2026-09-01T00:00:00.000Z', 5000),
+        ('legacy-order-2', 'legacy-user', '2026-09-02T00:00:00.000Z', 10000);
+      INSERT INTO order_items (
+        order_id, product_id, name, unit_price_krw, quantity
+      ) VALUES
+        ('legacy-order-1', 'legacy-product', '기존 상품', 5000, 1),
+        ('legacy-order-2', 'legacy-product', '기존 상품', 5000, 2);
+    `);
+
+    initializeDatabase(db);
+    initializeDatabase(db);
+
+    const columns = db.prepare("PRAGMA table_info(orders)").all() as {
+      name: string;
+      notnull: number;
+      dflt_value: string | null;
+    }[];
+    const economicColumns = columns.filter(({ name }) => (
+      name === "subtotal_krw" || name === "discount_krw" || name === "shipping_krw"
+    ));
+    expect(economicColumns).toHaveLength(3);
+    expect(economicColumns).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "subtotal_krw", notnull: 0, dflt_value: null }),
+      expect.objectContaining({ name: "discount_krw", notnull: 0, dflt_value: null }),
+      expect.objectContaining({ name: "shipping_krw", notnull: 0, dflt_value: null }),
+    ]));
+    expect(db.prepare(`
+      SELECT id, user_id, created_at, subtotal_krw, discount_krw, shipping_krw, total_krw
+      FROM orders ORDER BY id
+    `).all()).toEqual([
+      {
+        id: "legacy-order-1",
+        user_id: "legacy-user",
+        created_at: "2026-09-01T00:00:00.000Z",
+        subtotal_krw: null,
+        discount_krw: null,
+        shipping_krw: null,
+        total_krw: 5000,
+      },
+      {
+        id: "legacy-order-2",
+        user_id: "legacy-user",
+        created_at: "2026-09-02T00:00:00.000Z",
+        subtotal_krw: null,
+        discount_krw: null,
+        shipping_krw: null,
+        total_krw: 10000,
+      },
+    ]);
+    expect(getOrder(db, "legacy-user", "legacy-order-1")).toMatchObject({
+      subtotalKrw: null,
+      discountKrw: null,
+      shippingKrw: null,
+      totalKrw: 5000,
+      items: [{ productId: "legacy-product", unitPriceKrw: 5000, quantity: 1 }],
+    });
+    expect(() => db.prepare(
+      "UPDATE orders SET subtotal_krw = -1 WHERE id = 'legacy-order-1'",
+    ).run()).toThrow();
+  });
+
   it("쿠폰 테이블이 없는 기존 DB에 기능을 추가하고 장바구니와 주문을 보존한다", () => {
     saveCartItem(db, userA, appleId, 2);
     const order = saveOrder(db, orderInput());
@@ -164,7 +264,11 @@ describe("커머스 데이터 저장", () => {
   it("DB 연결을 다시 열어도 장바구니와 주문 전체를 복원한다", () => {
     saveCartItem(db, userA, appleId, 1);
     setCartCoupon(db, userB, "rate-10");
-    const order = saveOrder(db, orderInput());
+    const order = saveOrder(db, {
+      ...orderInput(),
+      shippingKrw: 2500,
+      totalKrw: 18200,
+    });
     db.close();
 
     db = openDatabase(databasePath);
@@ -215,6 +319,23 @@ describe("커머스 데이터 저장", () => {
     expect(saveOrder(db, orderInput()).items).toHaveLength(2);
   });
 
+  it("쿠폰 스냅샷 저장 실패 시 주문과 항목과 스냅샷을 모두 롤백한다", () => {
+    const coupon = listCouponsForUser(db, userB)[0];
+    db.exec(`CREATE TEMP TRIGGER fail_coupon_snapshot
+      BEFORE INSERT ON order_coupon_snapshots
+      BEGIN SELECT RAISE(ABORT, 'coupon snapshot test failure'); END`);
+
+    expect(() => saveOrder(db, {
+      ...orderInput(userB),
+      discountKrw: 3000,
+      totalKrw: 12700,
+      coupon,
+    })).toThrow("coupon snapshot test failure");
+    expect(listOrders(db, userB)).toEqual([]);
+    expect(db.prepare("SELECT COUNT(*) AS count FROM order_items").get()?.count).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS count FROM order_coupon_snapshots").get()?.count).toBe(0);
+  });
+
   it.each([0, -1, 100, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
     "잘못된 수량 %s를 장바구니와 주문에 저장하지 않는다",
     (quantity) => {
@@ -229,9 +350,11 @@ describe("커머스 데이터 저장", () => {
   );
 
   it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Number.NaN, Number.POSITIVE_INFINITY])(
-    "잘못된 금액 %s를 주문 총액과 항목 단가에 저장하지 않는다",
+    "잘못된 금액 %s를 주문 경제값과 항목 단가에 저장하지 않는다",
     (amount) => {
-      expect(() => saveOrder(db, { ...orderInput(), totalKrw: amount })).toThrow();
+      for (const field of ["subtotalKrw", "discountKrw", "shippingKrw", "totalKrw"] as const) {
+        expect(() => saveOrder(db, { ...orderInput(), [field]: amount })).toThrow();
+      }
       const input = orderInput();
       input.items[1].unitPriceKrw = amount;
       expect(() => saveOrder(db, input)).toThrow();
@@ -253,19 +376,25 @@ describe("커머스 데이터 저장", () => {
     });
 
     expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(order).toMatchObject({ subtotalKrw: 0, discountKrw: 0, shippingKrw: 0 });
   });
 
-  it("쿠폰 주문의 정책과 금액을 마스터 변경과 무관하게 보존한다", () => {
+  it("주문 금액과 쿠폰 정책을 다른 데이터의 변경과 무관하게 보존한다", () => {
     const coupon = listCouponsForUser(db, userB)[0];
     const order = saveOrder(db, {
       ...orderInput(userB),
       discountKrw: 3000,
-      totalKrw: 12700,
+      shippingKrw: 2500,
+      totalKrw: 15200,
       coupon,
     });
 
     db.prepare("UPDATE coupons SET name = ?, amount_krw = ? WHERE id = ?")
       .run("바뀐 쿠폰", 1000, coupon.id);
+    db.prepare(`
+      UPDATE order_coupon_snapshots SET subtotal_krw = 1, discount_krw = 1
+      WHERE order_id = ?
+    `).run(order.id);
     db.close();
     db = openDatabase(databasePath);
 
@@ -273,10 +402,28 @@ describe("커머스 데이터 저장", () => {
     expect(order).toMatchObject({
       subtotalKrw: 15700,
       discountKrw: 3000,
-      shippingKrw: 0,
-      totalKrw: 12700,
+      shippingKrw: 2500,
+      totalKrw: 15200,
       coupon: { id: "fixed-3000", name: "3,000원 할인 쿠폰", amountKrw: 3000 },
     });
+  });
+
+  it("일부 주문 금액 결손과 저장 금액 합계 불일치를 거부한다", () => {
+    const order = saveOrder(db, orderInput());
+
+    db.prepare("UPDATE orders SET shipping_krw = NULL WHERE id = ?").run(order.id);
+    expect(() => getOrder(db, userA, order.id)).toThrow("주문 금액 데이터가 올바르지 않습니다.");
+
+    db.prepare("UPDATE orders SET shipping_krw = 0, total_krw = 1 WHERE id = ?").run(order.id);
+    expect(() => getOrder(db, userA, order.id)).toThrow("주문 금액 합계가 일치하지 않습니다.");
+  });
+
+  it("입력 금액 합계가 일치하지 않으면 주문 데이터를 남기지 않는다", () => {
+    expect(() => saveOrder(db, { ...orderInput(), totalKrw: 15699 }))
+      .toThrow("주문 금액 합계가 일치하지 않습니다.");
+    expect(db.prepare("SELECT COUNT(*) AS count FROM orders").get()?.count).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS count FROM order_items").get()?.count).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS count FROM order_coupon_snapshots").get()?.count).toBe(0);
   });
 
   it("외부 트랜잭션에서 저장한 주문은 외부 롤백과 함께 취소된다", () => {
