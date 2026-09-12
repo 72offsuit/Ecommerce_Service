@@ -1,96 +1,76 @@
+import type { ProductCategory } from "../../commerce/product-category.ts";
 import type { Coupon, Product, TestUser } from "./models.ts";
 
-export const seedProducts: readonly Product[] = [
-  {
-    id: "dummyjson-16",
-    name: "사과",
-    priceKrw: 3900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/apple/thumbnail.webp",
-    sourceId: 16,
-    sourceUrl: "https://dummyjson.com/products/16",
-  },
-  {
-    id: "dummyjson-17",
-    name: "소고기 스테이크",
-    priceKrw: 15900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/beef-steak/thumbnail.webp",
-    sourceId: 17,
-    sourceUrl: "https://dummyjson.com/products/17",
-  },
-  {
-    id: "dummyjson-19",
-    name: "닭고기",
-    priceKrw: 7900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/chicken-meat/thumbnail.webp",
-    sourceId: 19,
-    sourceUrl: "https://dummyjson.com/products/19",
-  },
-  {
-    id: "dummyjson-20",
-    name: "식용유",
-    priceKrw: 5900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/cooking-oil/thumbnail.webp",
-    sourceId: 20,
-    sourceUrl: "https://dummyjson.com/products/20",
-  },
-  {
-    id: "dummyjson-21",
-    name: "오이",
-    priceKrw: 1500,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/cucumber/thumbnail.webp",
-    sourceId: 21,
-    sourceUrl: "https://dummyjson.com/products/21",
-  },
-  {
-    id: "dummyjson-23",
-    name: "달걀",
-    priceKrw: 6900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/eggs/thumbnail.webp",
-    sourceId: 23,
-    sourceUrl: "https://dummyjson.com/products/23",
-  },
-  {
-    id: "dummyjson-24",
-    name: "생선 스테이크",
-    priceKrw: 11900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/fish-steak/thumbnail.webp",
-    sourceId: 24,
-    sourceUrl: "https://dummyjson.com/products/24",
-  },
-  {
-    id: "dummyjson-25",
-    name: "피망",
-    priceKrw: 1900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/green-bell-pepper/thumbnail.webp",
-    sourceId: 25,
-    sourceUrl: "https://dummyjson.com/products/25",
-  },
-  {
-    id: "dummyjson-26",
-    name: "풋고추",
-    priceKrw: 2500,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/green-chili-pepper/thumbnail.webp",
-    sourceId: 26,
-    sourceUrl: "https://dummyjson.com/products/26",
-  },
-  {
-    id: "dummyjson-27",
-    name: "꿀",
-    priceKrw: 8900,
-    imageUrl:
-      "https://cdn.dummyjson.com/product-images/groceries/honey-jar/thumbnail.webp",
-    sourceId: 27,
-    sourceUrl: "https://dummyjson.com/products/27",
-  },
+type SeedProduct = Omit<Product, "category" | "unitCostKrw"> & {
+  category: ProductCategory;
+};
+
+function product(
+  sourceId: number,
+  slug: string,
+  name: string,
+  priceKrw: number,
+  category: ProductCategory,
+  activeStatus = true,
+): SeedProduct {
+  return {
+    id: `dummyjson-${sourceId}`,
+    name,
+    priceKrw,
+    imageUrl: `https://cdn.dummyjson.com/product-images/${slug}/thumbnail.webp`,
+    sourceId,
+    sourceUrl: `https://dummyjson.com/products/${sourceId}`,
+    category,
+    activeStatus,
+  };
+}
+
+export const seedProducts: readonly SeedProduct[] = [
+  product(16, "groceries/apple", "사과", 3900, "fresh_food"),
+  product(17, "groceries/beef-steak", "소고기 스테이크", 15900, "fresh_food"),
+  product(19, "groceries/chicken-meat", "닭고기", 7900, "fresh_food"),
+  product(21, "groceries/cucumber", "오이", 1500, "fresh_food"),
+  product(24, "groceries/fish-steak", "생선 스테이크", 11900, "fresh_food"),
+  product(25, "groceries/green-bell-pepper", "피망", 1900, "fresh_food"),
+  product(26, "groceries/green-chili-pepper", "풋고추", 2500, "fresh_food"),
+  product(35, "groceries/potatoes", "감자", 4900, "fresh_food"),
+
+  product(20, "groceries/cooking-oil", "식용유", 5900, "meal_solution"),
+  product(27, "groceries/honey-jar", "꿀", 8900, "meal_solution"),
+  product(37, "groceries/red-onions", "적양파", 3900, "meal_solution"),
+  product(38, "groceries/rice", "쌀", 12900, "meal_solution"),
+  product(51, "kitchen-accessories/boxed-blender", "블렌더", 49900, "meal_solution"),
+  product(65, "kitchen-accessories/lunch-box", "도시락통", 9900, "meal_solution"),
+  product(66, "kitchen-accessories/microwave-oven", "전자레인지", 129000, "meal_solution"),
+  product(68, "kitchen-accessories/pan", "프라이팬", 29900, "meal_solution"),
+
+  product(23, "groceries/eggs", "달걀", 6900, "dairy"),
+  product(28, "groceries/ice-cream", "아이스크림", 7900, "dairy"),
+  product(32, "groceries/milk", "우유", 3500, "dairy"),
+  product(36, "groceries/protein-powder", "단백질 파우더", 24900, "dairy"),
+  product(30, "groceries/kiwi", "키위 요거트", 4500, "dairy"),
+  product(31, "groceries/lemon", "레몬 요거트", 4200, "dairy"),
+  product(33, "groceries/mulberry", "오디 요거트", 5500, "dairy"),
+  product(40, "groceries/strawberry", "딸기 요거트", 4900, "dairy"),
+
+  product(29, "groceries/juice", "과일 주스", 4500, "beverage"),
+  product(34, "groceries/nescafe-coffee", "인스턴트 커피", 8900, "beverage"),
+  product(39, "groceries/soft-drinks", "탄산음료", 2500, "beverage"),
+  product(42, "groceries/water", "생수", 1200, "beverage"),
+  product(49, "kitchen-accessories/black-aluminium-cup", "알루미늄 컵", 6900, "beverage"),
+  product(54, "kitchen-accessories/citrus-squeezer-yellow", "시트러스 스퀴저", 7900, "beverage"),
+  product(59, "kitchen-accessories/glass", "유리컵", 3900, "beverage"),
+  product(67, "kitchen-accessories/mug-tree-stand", "머그컵 거치대", 9900, "beverage"),
+
+  product(18, "groceries/cat-food", "고양이 사료", 7900, "household"),
+  product(22, "groceries/dog-food", "강아지 사료", 8900, "household"),
+  product(41, "groceries/tissue-paper-box", "미용 티슈", 4900, "household"),
+  product(44, "home-decoration/family-tree-photo-frame", "패밀리 포토 프레임", 15900, "household"),
+  product(45, "home-decoration/house-showpiece-plant", "인테리어 조화", 12900, "household"),
+  product(118, "skin-care/attitude-super-leaves-hand-soap", "핸드워시", 6900, "household"),
+  product(119, "skin-care/olay-ultra-moisture-shea-butter-body-wash", "바디워시", 9900, "household"),
+  product(120, "skin-care/vaseline-men-body-and-face-lotion", "바디 로션", 11900, "household"),
+  product(43, "home-decoration/decoration-swing", "인테리어 그네 장식", 25900, "household", false),
 ];
 
 export const seedUsers: readonly TestUser[] = [

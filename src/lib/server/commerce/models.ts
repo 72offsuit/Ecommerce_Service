@@ -1,3 +1,5 @@
+import type { ProductCategory } from "../../commerce/product-category";
+
 export type Product = {
   id: string;
   name: string;
@@ -5,6 +7,9 @@ export type Product = {
   imageUrl: string;
   sourceId: number;
   sourceUrl: string;
+  category: ProductCategory | null;
+  unitCostKrw: number | null;
+  activeStatus: boolean;
 };
 
 export type TestUser = {
