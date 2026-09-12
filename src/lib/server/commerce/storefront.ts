@@ -55,14 +55,7 @@ export function getOrderForUser(selectedUserId: string | undefined, orderId: str
     }
 
     return {
-      id: order.id,
-      userId: order.userId,
-      createdAt: order.createdAt,
-      subtotalKrw: order.subtotalKrw,
-      discountKrw: order.discountKrw,
-      shippingKrw: order.shippingKrw,
-      totalKrw: order.totalKrw,
-      coupon: order.coupon,
+      ...order,
       items: order.items.map(({ productId, name, unitPriceKrw, quantity }) => ({
         productId, name, unitPriceKrw, quantity,
       })),
