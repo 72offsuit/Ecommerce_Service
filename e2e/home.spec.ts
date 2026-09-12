@@ -69,7 +69,7 @@ test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역�
   const userMenu = page.getByRole("button", { name: "테스트 사용자 변경, 현재 테스트 사용자 A" });
   await expect(userMenu).toHaveAttribute("aria-expanded", "false");
   const allProducts = page.getByRole("region", { name: "전체 상품", exact: true });
-  await expect(allProducts.getByRole("article")).toHaveCount(10);
+  await expect(allProducts.getByRole("article")).toHaveCount(40);
   await expect(page.getByRole("heading", { name: "장바구니", exact: true })).toHaveCount(0);
   await allProducts.getByRole("link", { name: "사과 상세 보기", exact: true }).click();
   await expect(page).toHaveURL(/\/products\/dummyjson-16$/);
@@ -275,6 +275,65 @@ test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 �
   } finally {
     db.close();
   }
+});
+
+test("카테고리를 키보드로 선택하고 필터한 상품의 상세에서 장바구니까지 이동한다", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const allProducts = page.getByRole("region", { name: "전체 상품", exact: true });
+  const categoryGroup = allProducts.getByRole("group", { name: "카테고리" });
+
+  await expect(categoryGroup.getByRole("radio", { name: "전체", exact: true })).toBeChecked();
+  for (const label of ["신선식품", "간편식", "유제품", "음료", "생활용품"]) {
+    await expect(categoryGroup.getByRole("radio", { name: label, exact: true })).toBeVisible();
+  }
+
+  const freshFood = categoryGroup.getByRole("radio", { name: "신선식품", exact: true });
+  await freshFood.focus();
+  await freshFood.press("Space");
+  await freshFood.press("ArrowRight");
+  await expect(categoryGroup.getByRole("radio", { name: "간편식", exact: true })).toBeChecked();
+  await expect(allProducts.getByText("간편식 상품 8개, 필요한 상품을 한눈에 둘러보세요.", { exact: true })).toBeVisible();
+  await expect(allProducts.getByRole("article")).toHaveCount(8);
+  await expect(page).toHaveURL(/\/$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await allProducts.getByRole("link", { name: "쌀 상세 보기", exact: true }).click();
+  await expect(page).toHaveURL(/\/products\/dummyjson-38$/);
+  await page.getByRole("button", { name: "쌀 1개 담기", exact: true }).click();
+  await page.getByRole("link", { name: "장바구니 1개", exact: true }).click();
+  await expect(page.getByRole("article", { name: "쌀 장바구니", exact: true })).toBeVisible();
+});
+
+test("판매중단 상품은 상세와 신규 구매를 막고 기존 장바구니에서 삭제만 허용한다", async ({ page }, testInfo) => {
+  const inactiveProductId = "dummyjson-43";
+  const db = openDatabase(testInfo.config.metadata.databasePath);
+  try {
+    db.prepare("INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)")
+      .run(userA, inactiveProductId, 2);
+  } finally {
+    db.close();
+  }
+
+  expect((await page.goto(`/products/${inactiveProductId}`))?.status()).toBe(404);
+  await page.goto("/");
+  const allProducts = page.getByRole("region", { name: "전체 상품", exact: true });
+  await expect(allProducts.getByRole("article", { name: "인테리어 그네 장식" })).toHaveCount(0);
+
+  await page.goto("/cart");
+  const item = page.getByRole("article", { name: "인테리어 그네 장식 장바구니", exact: true });
+  await expect(item.getByText("판매중단 · 삭제만 가능합니다.", { exact: true })).toBeVisible();
+  await expect(item.getByRole("link", { name: "인테리어 그네 장식", exact: true })).toHaveCount(0);
+  await expect(item.getByRole("button", { name: "인테리어 그네 장식 수량 늘리기" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "주문 확인하기", exact: true })).toHaveAttribute("aria-disabled", "true");
+
+  await page.goto("/checkout");
+  await expect(page.getByText("판매중단 상품을 장바구니에서 삭제해 주세요.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "모의 주문하기", exact: true })).toHaveAttribute("aria-disabled", "true");
+
+  await page.goto("/cart");
+  await page.getByRole("button", { name: "인테리어 그네 장식 삭제", exact: true }).click();
+  await expect(page.getByText("장바구니가 비어 있습니다.", { exact: true })).toBeVisible();
 });
 
 test("없는 상품·주문과 빈 장바구니의 주문을 안내한다", async ({ page }) => {

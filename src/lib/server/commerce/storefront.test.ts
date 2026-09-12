@@ -99,14 +99,25 @@ describe("스토어 페이지 조회", () => {
 
   it("상품 목록과 상세에 화면용 필드만 반환하며 없는 상품은 null이다", () => {
     const products = getProducts();
-    expect(products).toHaveLength(10);
+    expect(products).toHaveLength(40);
     for (const product of products) {
-      expect(Object.keys(product).sort()).toEqual(["id", "imageUrl", "name", "priceKrw"]);
+      expect(Object.keys(product).sort()).toEqual(["category", "id", "imageUrl", "name", "priceKrw"]);
     }
     expectPlainSerializable(products);
     expect(getProduct(appleId)).toEqual(products.find(({ id }) => id === appleId));
     expectPlainSerializable(getProduct(appleId));
     expect(getProduct("missing-product")).toBeNull();
+  });
+
+  it("판매중단 상품을 목록과 상세 계약에서 숨긴다", () => {
+    withCommerceDatabase((db) => {
+      db.prepare("UPDATE products SET active_status = 0 WHERE id = ?").run(appleId);
+    });
+
+    expect(getProducts()).toHaveLength(39);
+    expect(getProducts().some(({ id }) => id === appleId)).toBe(false);
+    expect(getProduct(appleId)).toBeNull();
+    expect(getProduct("dummyjson-43")).toBeNull();
   });
 
   it("선택한 사용자의 주문만 반환하고 다른 사용자 또는 없는 주문은 null이다", () => {
@@ -136,7 +147,7 @@ describe("스토어 페이지 조회", () => {
     });
 
     expect(getProduct(appleId)).toMatchObject({ name: "변경된 사과", priceKrw: 9000 });
-    expect(getProducts()).toHaveLength(10);
+    expect(getProducts()).toHaveLength(40);
     expect(getStorefrontData(userB).initialState).toMatchObject({
       user: { id: userB, name: "변경된 사용자" },
       cart: { items: [{ productId: chickenId, quantity: 3 }], totalKrw: 23700 },

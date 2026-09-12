@@ -7,9 +7,9 @@ const storefront = vi.hoisted(() => ({ interactionLocked: false }));
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
 const products: PurchaseProduct[] = [
-  { id: "apple", name: "사과", priceKrw: 3900, imageUrl: "https://example.com/apple.jpg" },
-  { id: "egg", name: "달걀", priceKrw: 6900, imageUrl: "https://example.com/egg.jpg" },
-  { id: "milk", name: "우유", priceKrw: 2900, imageUrl: "https://example.com/milk.jpg" },
+  { id: "apple", name: "사과", priceKrw: 3900, imageUrl: "https://example.com/apple.jpg", category: "fresh_food" },
+  { id: "egg", name: "달걀", priceKrw: 6900, imageUrl: "https://example.com/egg.jpg", category: "dairy" },
+  { id: "milk", name: "우유", priceKrw: 2900, imageUrl: "https://example.com/milk.jpg", category: "dairy" },
 ];
 
 let hidden = false;

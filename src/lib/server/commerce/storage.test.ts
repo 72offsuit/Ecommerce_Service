@@ -7,13 +7,19 @@ import { join, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PRODUCT_CATEGORIES } from "../../commerce/product-category";
 import { getCart, removeCartItem, saveCartItem } from "./cart";
-import { listProducts, listUsers } from "./catalog";
+import { listActiveProducts, listProducts, listUsers } from "./catalog";
 import { getSelectedCoupon, listCouponsForUser, setCartCoupon } from "./coupons";
 import { openDatabase, resolveDatabasePath } from "./database";
 import { initializeDatabase } from "./initialize";
 import type { NewOrder } from "./models";
 import { getOrder, listOrders, saveOrder } from "./orders";
+import {
+  calculateGrossMargin,
+  calculateUnitCost,
+  PRODUCT_CATEGORY_ECONOMICS,
+} from "./product-economics";
 
 const userA = "test-user-1";
 const userB = "test-user-2";
@@ -53,10 +59,12 @@ describe("커머스 데이터 저장", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("고정 상품 10개와 사용자 3명을 초기화하고 주문 없이 시작한다", () => {
+  it("활성 상품 40개와 판매중단 상품 1개 및 사용자 3명을 초기화한다", () => {
     const products = listProducts(db);
+    const activeProducts = listActiveProducts(db);
 
-    expect(products).toHaveLength(10);
+    expect(products).toHaveLength(41);
+    expect(activeProducts).toHaveLength(40);
     expect(products.map(({ sourceId, priceKrw }) => [sourceId, priceKrw])).toEqual(
       expect.arrayContaining([
         [16, 3900], [17, 15900], [19, 7900], [20, 5900], [21, 1500],
@@ -68,7 +76,27 @@ describe("커머스 데이터 저장", () => {
       expect(product.imageUrl).toMatch(/^https:\/\//);
       expect(product.sourceUrl).toContain("dummyjson.com");
       expect(product.name).toMatch(/[가-힣]/);
+      expect(product.category).not.toBeNull();
+      expect(product.unitCostKrw).toBe(calculateUnitCost(product.priceKrw, product.category!));
+      expect(calculateGrossMargin(product.priceKrw, product.unitCostKrw!)).not.toBeNull();
     }
+    expect(PRODUCT_CATEGORIES.map((category) => (
+      activeProducts.filter((product) => product.category === category).length
+    ))).toEqual([8, 8, 8, 8, 8]);
+    expect(products.filter(({ activeStatus }) => !activeStatus)).toHaveLength(1);
+    const weightedMargin = PRODUCT_CATEGORIES.reduce((total, category) => (
+      total
+      + (1 - PRODUCT_CATEGORY_ECONOMICS[category].costRate)
+      * PRODUCT_CATEGORY_ECONOMICS[category].purchaseWeight
+    ), 0);
+    expect(weightedMargin).toBeCloseTo(0.2658, 4);
+    expect(weightedMargin).toBeGreaterThanOrEqual(0.25);
+    expect(weightedMargin).toBeLessThanOrEqual(0.27);
+    const productColumns = db.prepare("PRAGMA table_info(products)").all() as { name: string; notnull: number }[];
+    expect(productColumns.find(({ name }) => name === "category")?.notnull).toBe(1);
+    expect(productColumns.find(({ name }) => name === "unit_cost_krw")?.notnull).toBe(1);
+    expect(productColumns.find(({ name }) => name === "active_status")?.notnull).toBe(1);
+    expect(productColumns.some(({ name }) => name === "gross_margin")).toBe(false);
     expect(listUsers(db)).toEqual([
       { id: userA, name: "테스트 사용자 A" },
       { id: userB, name: "테스트 사용자 B" },
@@ -84,6 +112,22 @@ describe("커머스 데이터 저장", () => {
     expect(listCouponsForUser(db, "test-user-3")).toHaveLength(2);
   });
 
+  it("상품 카테고리와 원가 및 판매상태 제약을 강제하고 0원 마진을 구분한다", () => {
+    expect(() => db.prepare("UPDATE products SET category = 'invalid' WHERE id = ?")
+      .run(appleId)).toThrow();
+    expect(() => db.prepare("UPDATE products SET unit_cost_krw = -1 WHERE id = ?")
+      .run(appleId)).toThrow();
+    expect(() => db.prepare("UPDATE products SET unit_cost_krw = price_krw + 1 WHERE id = ?")
+      .run(appleId)).toThrow();
+    expect(() => db.prepare("UPDATE products SET active_status = 2 WHERE id = ?")
+      .run(appleId)).toThrow();
+
+    db.prepare("UPDATE products SET price_krw = 0, unit_cost_krw = 0 WHERE id = ?").run(appleId);
+    const product = listProducts(db).find(({ id }) => id === appleId)!;
+    expect(product.activeStatus).toBe(true);
+    expect(calculateGrossMargin(product.priceKrw, product.unitCostKrw!)).toBeNull();
+  });
+
   it("재초기화해도 기존 기준 데이터와 장바구니, 주문을 보존한다", () => {
     saveCartItem(db, userA, appleId, 3);
     const order = saveOrder(db, orderInput());
@@ -97,7 +141,7 @@ describe("커머스 데이터 저장", () => {
     initializeDatabase(db);
     initializeDatabase(db);
 
-    expect(listProducts(db)).toHaveLength(10);
+    expect(listProducts(db)).toHaveLength(41);
     expect(listUsers(db)).toHaveLength(3);
     expect(listProducts(db).find(({ id }) => id === appleId)).toMatchObject({
       name: "변경된 사과", priceKrw: 4500,
@@ -141,13 +185,28 @@ describe("커머스 데이터 저장", () => {
         quantity INTEGER NOT NULL,
         PRIMARY KEY (order_id, product_id)
       ) STRICT;
-      INSERT INTO users (id, name) VALUES ('legacy-user', '기존 사용자');
+      INSERT INTO users (id, name) VALUES
+        ('legacy-user', '기존 사용자'),
+        ('test-user-1', '수정된 사용자');
       INSERT INTO products (
         id, name, price_krw, image_url, source_id, source_url
-      ) VALUES (
-        'legacy-product', '기존 상품', 5000, 'https://example.com/product.webp', 999,
-        'https://example.com/product'
-      );
+      ) VALUES
+        (
+          'legacy-product', '기존 상품', 5000, 'https://example.com/product.webp', 999,
+          'https://example.com/product'
+        ),
+        (
+          'dummyjson-16', '변경된 사과', 4500, 'https://example.com/apple.webp', 16,
+          'https://dummyjson.com/products/16'
+        );
+      CREATE TABLE cart_items (
+        user_id TEXT NOT NULL REFERENCES users(id),
+        product_id TEXT NOT NULL REFERENCES products(id),
+        quantity INTEGER NOT NULL,
+        PRIMARY KEY (user_id, product_id)
+      ) STRICT;
+      INSERT INTO cart_items (user_id, product_id, quantity)
+      VALUES ('test-user-1', 'dummyjson-16', 2);
       INSERT INTO orders (id, user_id, created_at, total_krw) VALUES
         ('legacy-order-1', 'legacy-user', '2026-09-01T00:00:00.000Z', 5000),
         ('legacy-order-2', 'legacy-user', '2026-09-02T00:00:00.000Z', 10000);
@@ -205,6 +264,25 @@ describe("커머스 데이터 저장", () => {
       totalKrw: 5000,
       items: [{ productId: "legacy-product", unitPriceKrw: 5000, quantity: 1 }],
     });
+    expect(listProducts(db)).toHaveLength(42);
+    expect(listProducts(db).find(({ id }) => id === appleId)).toMatchObject({
+      name: "변경된 사과",
+      priceKrw: 4500,
+      category: "fresh_food",
+      unitCostKrw: 3510,
+      activeStatus: true,
+    });
+    expect(listProducts(db).find(({ id }) => id === "legacy-product")).toMatchObject({
+      name: "기존 상품",
+      category: null,
+      unitCostKrw: null,
+      activeStatus: false,
+    });
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 2 }]);
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    expect(() => db.prepare(
+      "UPDATE products SET active_status = 1 WHERE id = 'legacy-product'",
+    ).run()).toThrow();
     expect(() => db.prepare(
       "UPDATE orders SET subtotal_krw = -1 WHERE id = 'legacy-order-1'",
     ).run()).toThrow();
@@ -241,7 +319,7 @@ describe("커머스 데이터 저장", () => {
 
     initializeDatabase(db);
 
-    expect(listProducts(db)).toHaveLength(10);
+    expect(listProducts(db)).toHaveLength(41);
     expect(listUsers(db)).toHaveLength(3);
     expect(listProducts(db).find(({ id }) => id === appleId)?.priceKrw).toBe(3900);
   });

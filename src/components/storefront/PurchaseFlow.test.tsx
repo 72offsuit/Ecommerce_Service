@@ -27,11 +27,11 @@ const order: Order = {
   items: [{ productId: "apple", name: "주문 당시 사과", unitPriceKrw: 6000, quantity: 2 }],
 };
 
-function makeState(quantity = 2): PurchaseState {
+function makeState(quantity = 2, activeStatus = true): PurchaseState {
   return {
     user: users[0],
     cart: {
-      items: quantity ? [{ productId: "apple", name: productName, unitPriceKrw: 6900, quantity, lineTotalKrw: 6900 * quantity }] : [],
+      items: quantity ? [{ productId: "apple", name: productName, unitPriceKrw: 6900, quantity, lineTotalKrw: 6900 * quantity, activeStatus }] : [],
       subtotalKrw: 6900 * quantity,
       discountKrw: 0,
       shippingKrw: 0,
@@ -151,6 +151,19 @@ describe("장바구니 페이지", () => {
     expect(within(summary).getByText("10,800원")).toBeInTheDocument();
     expect(within(summary).getByText("최종 결제 금액")).toBeInTheDocument();
   });
+
+  it("판매중단 상품은 상세와 수량 변경을 숨기고 삭제만 허용하며 주문 이동을 막는다", async () => {
+    const context = setContext({ state: makeState(2, false) });
+    const user = userEvent.setup();
+    render(<CartPage />);
+
+    expect(screen.queryByRole("link", { name: productName })).not.toBeInTheDocument();
+    expect(screen.getByText("판매중단 · 삭제만 가능합니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `${productName} 수량 늘리기` })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "주문 확인하기" })).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("button", { name: `${productName} 삭제` }));
+    expect(context.removeItem).toHaveBeenCalledExactlyOnceWith("apple");
+  });
 });
 
 describe("주문 확인 페이지", () => {
@@ -223,6 +236,19 @@ describe("주문 확인 페이지", () => {
     render(<CheckoutPage />);
     expect(screen.getByText("주문할 상품이 없습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "모의 주문하기" })).not.toBeInTheDocument();
+  });
+
+  it("판매중단 상품을 표시하고 주문 실행을 막는다", async () => {
+    const context = setContext({ state: makeState(2, false) });
+    const user = userEvent.setup();
+    render(<CheckoutPage />);
+
+    expect(screen.getByText("판매중단")).toBeInTheDocument();
+    expect(screen.getByText("판매중단 상품을 장바구니에서 삭제해 주세요.")).toBeInTheDocument();
+    const orderButton = screen.getByRole("button", { name: "모의 주문하기" });
+    expect(orderButton).toHaveAttribute("aria-disabled", "true");
+    await user.click(orderButton);
+    expect(context.placeOrder).not.toHaveBeenCalled();
   });
 
   it("빈 주문 화면에서 사용자 전환 중 상품 링크의 DOM을 유지하고 이동을 막는다", () => {

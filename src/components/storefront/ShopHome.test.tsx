@@ -9,13 +9,13 @@ const storefront = vi.hoisted(() => ({ interactionLocked: false, addItem: vi.fn(
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
 const products: PurchaseProduct[] = [
-  { id: "dummyjson-16", name: "사과", priceKrw: 3900, imageUrl: "https://example.com/apple.jpg" },
-  { id: "dummyjson-20", name: "닭고기", priceKrw: 8900, imageUrl: "https://example.com/chicken.jpg" },
-  { id: "dummyjson-21", name: "오일", priceKrw: 12900, imageUrl: "https://example.com/oil.jpg" },
-  { id: "dummyjson-23", name: "달걀", priceKrw: 6900, imageUrl: "https://example.com/egg.jpg" },
-  { id: "dummyjson-24", name: "생선", priceKrw: 9900, imageUrl: "https://example.com/fish.jpg" },
-  { id: "dummyjson-25", name: "피망", priceKrw: 2900, imageUrl: "https://example.com/pepper.jpg" },
-  { id: "dummyjson-27", name: "아이스크림", priceKrw: 7900, imageUrl: "https://example.com/icecream.jpg" },
+  { id: "dummyjson-16", name: "사과", priceKrw: 3900, imageUrl: "https://example.com/apple.jpg", category: "fresh_food" },
+  { id: "dummyjson-20", name: "닭고기", priceKrw: 8900, imageUrl: "https://example.com/chicken.jpg", category: "meal_solution" },
+  { id: "dummyjson-21", name: "오일", priceKrw: 12900, imageUrl: "https://example.com/oil.jpg", category: "meal_solution" },
+  { id: "dummyjson-23", name: "달걀", priceKrw: 6900, imageUrl: "https://example.com/egg.jpg", category: "dairy" },
+  { id: "dummyjson-24", name: "생선", priceKrw: 9900, imageUrl: "https://example.com/fish.jpg", category: "fresh_food" },
+  { id: "dummyjson-25", name: "피망", priceKrw: 2900, imageUrl: "https://example.com/pepper.jpg", category: "fresh_food" },
+  { id: "dummyjson-27", name: "아이스크림", priceKrw: 7900, imageUrl: "https://example.com/icecream.jpg", category: "dairy" },
 ];
 
 function deferred() {
@@ -113,7 +113,7 @@ describe("ShopHome", () => {
     render(<ShopHome products={[]} />);
     expect(screen.getByRole("heading", { level: 1, name: "오늘의 식탁을 채우는 장보기" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "#all-products");
-    expect(within(screen.getByRole("region", { name: "전체 상품" })).getByText("표시할 상품이 없습니다.")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "전체 상품" })).getByText("선택한 카테고리에 표시할 상품이 없습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 });

@@ -25,7 +25,7 @@ function stateWith(quantity = 2, user = users[0]): PurchaseState {
     user,
     coupons,
     cart: {
-      items: quantity ? [{ productId: "apple", name: "국내산 사과", unitPriceKrw: 6900, quantity, lineTotalKrw: 6900 * quantity }] : [],
+      items: quantity ? [{ productId: "apple", name: "국내산 사과", unitPriceKrw: 6900, quantity, lineTotalKrw: 6900 * quantity, activeStatus: true }] : [],
       subtotalKrw: 6900 * quantity,
       discountKrw: 0,
       shippingKrw: 0,
