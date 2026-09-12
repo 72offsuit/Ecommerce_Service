@@ -6,7 +6,7 @@ import { CommerceError } from "./errors.ts";
 import type { Coupon, Order } from "./models.ts";
 import { saveOrder } from "./orders.ts";
 import { withImmediateTransaction } from "./transaction.ts";
-import { assertAmount, assertProduct, assertQuantity, assertUser } from "./validation.ts";
+import { assertActiveProduct, assertAmount, assertProduct, assertQuantity, assertUser } from "./validation.ts";
 
 function calculateDiscount(subtotalKrw: number, coupon: Coupon | null): number {
   if (!coupon) {
@@ -33,6 +33,7 @@ export function getCartSummary(db: DatabaseSync, userId: string): CartSummary {
       unitPriceKrw: product.priceKrw,
       quantity,
       lineTotalKrw: assertAmount(product.priceKrw * quantity),
+      activeStatus: product.activeStatus,
     };
   });
   const subtotalKrw = items.reduce((total, item) => assertAmount(total + item.lineTotalKrw), 0);
@@ -66,7 +67,7 @@ export function addToCart(
 ): CartSummary {
   return withImmediateTransaction(db, () => {
     assertUser(db, userId);
-    assertProduct(db, productId);
+    assertActiveProduct(db, productId);
     assertQuantity(quantity);
     const existing = getCart(db, userId).find((item) => item.productId === productId);
     const nextQuantity = (existing?.quantity ?? 0) + quantity;
@@ -84,7 +85,7 @@ export function updateCartQuantity(
 ): CartSummary {
   return withImmediateTransaction(db, () => {
     assertUser(db, userId);
-    assertProduct(db, productId);
+    assertActiveProduct(db, productId);
     assertQuantity(quantity);
     if (!getCart(db, userId).some((item) => item.productId === productId)) {
       throw new CommerceError("장바구니에 담긴 상품을 찾을 수 없습니다.");
@@ -112,6 +113,9 @@ export function checkout(db: DatabaseSync, userId: string): Order {
     const cart = getCartSummary(db, userId);
     if (cart.items.length === 0) {
       throw new CommerceError("장바구니에 상품을 담아 주세요.");
+    }
+    if (cart.items.some((item) => !item.activeStatus)) {
+      throw new CommerceError("판매가 종료된 상품을 삭제한 뒤 주문해 주세요.");
     }
     const order = saveOrder(db, {
       userId,

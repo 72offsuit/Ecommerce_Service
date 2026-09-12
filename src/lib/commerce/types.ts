@@ -2,7 +2,9 @@ import type { Coupon, Order, Product, TestUser } from "../server/commerce/models
 
 export type { Coupon, TestUser };
 
-export type PurchaseProduct = Pick<Product, "id" | "name" | "priceKrw" | "imageUrl">;
+export type PurchaseProduct = Pick<Product, "id" | "name" | "priceKrw" | "imageUrl"> & {
+  category: NonNullable<Product["category"]>;
+};
 
 export type CartSummaryItem = {
   productId: string;
@@ -10,6 +12,7 @@ export type CartSummaryItem = {
   unitPriceKrw: number;
   quantity: number;
   lineTotalKrw: number;
+  activeStatus: boolean;
 };
 
 export type SelectedCoupon = {

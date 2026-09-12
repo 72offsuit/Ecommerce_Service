@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { listProducts, listUsers } from "./catalog.ts";
+import { getProductById, listUsers } from "./catalog.ts";
 import { CommerceError } from "./errors.ts";
 import type { Product, TestUser } from "./models.ts";
 import { MAX_ITEM_QUANTITY, MIN_ITEM_QUANTITY } from "./quantity.ts";
@@ -13,9 +13,17 @@ export function assertUser(db: DatabaseSync, userId: string): TestUser {
 }
 
 export function assertProduct(db: DatabaseSync, productId: string): Product {
-  const product = listProducts(db).find(({ id }) => id === productId);
+  const product = getProductById(db, productId);
   if (!product) {
     throw new CommerceError("상품을 찾을 수 없습니다.");
+  }
+  return product;
+}
+
+export function assertActiveProduct(db: DatabaseSync, productId: string): Product {
+  const product = assertProduct(db, productId);
+  if (!product.activeStatus) {
+    throw new CommerceError("판매가 종료된 상품입니다. 장바구니에서 삭제해 주세요.");
   }
   return product;
 }
