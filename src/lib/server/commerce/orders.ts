@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Coupon, NewOrder, Order, OrderItem } from "./models.ts";
+import type { Coupon, NewOrder, Order, OrderItem, ShippingPolicy } from "./models.ts";
 import { assertAmount } from "./validation.ts";
 
 type OrderRecord = Pick<Order, "id" | "userId" | "createdAt" | "totalKrw"> & {
   subtotalKrw: number | null;
   discountKrw: number | null;
   shippingKrw: number | null;
+};
+
+type ShippingPolicyRecord = {
+  feeKrw: number;
+  freeShippingThresholdKrw: number;
+  qualificationBasis: ShippingPolicy["qualificationBasis"];
 };
 
 type OrderCouponRecord = {
@@ -48,8 +54,24 @@ function getOrderCoupon(
   throw new Error("주문 쿠폰 데이터가 올바르지 않습니다.");
 }
 
+function getOrderShippingPolicy(db: DatabaseSync, orderId: string): ShippingPolicy | null {
+  const record = db.prepare(`
+    SELECT fee_krw AS feeKrw,
+      free_shipping_threshold_krw AS freeShippingThresholdKrw,
+      qualification_basis AS qualificationBasis
+    FROM order_shipping_snapshots WHERE order_id = ?
+  `).get(orderId) as ShippingPolicyRecord | undefined;
+  if (!record) return null;
+  return {
+    feeKrw: assertAmount(record.feeKrw),
+    freeShippingThresholdKrw: assertAmount(record.freeShippingThresholdKrw),
+    qualificationBasis: record.qualificationBasis,
+  };
+}
+
 function hydrateOrder(db: DatabaseSync, record: OrderRecord): Order {
   const coupon = getOrderCoupon(db, record.id);
+  const shippingPolicy = getOrderShippingPolicy(db, record.id);
   const items = getOrderItems(db, record.id);
   const { subtotalKrw, discountKrw, shippingKrw } = record;
   if (subtotalKrw === null && discountKrw === null && shippingKrw === null) {
@@ -58,6 +80,7 @@ function hydrateOrder(db: DatabaseSync, record: OrderRecord): Order {
       subtotalKrw: null,
       discountKrw: null,
       shippingKrw: null,
+      shippingPolicy,
       items,
       coupon,
     };
@@ -81,6 +104,7 @@ function hydrateOrder(db: DatabaseSync, record: OrderRecord): Order {
     subtotalKrw: validatedSubtotalKrw,
     discountKrw: validatedDiscountKrw,
     shippingKrw: validatedShippingKrw,
+    shippingPolicy,
     totalKrw,
     coupon,
   };
@@ -114,6 +138,8 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
   const subtotalKrw = assertAmount(input.subtotalKrw);
   const discountKrw = assertAmount(input.discountKrw);
   const shippingKrw = assertAmount(input.shippingKrw);
+  const shippingFeeKrw = assertAmount(input.shippingPolicy.feeKrw);
+  const freeShippingThresholdKrw = assertAmount(input.shippingPolicy.freeShippingThresholdKrw);
   const totalKrw = assertAmount(input.totalKrw);
   const calculatedTotalKrw = assertAmount(
     assertAmount(subtotalKrw + shippingKrw) - discountKrw,
@@ -135,6 +161,16 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
         id, user_id, created_at, subtotal_krw, discount_krw, shipping_krw, total_krw
       ) VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(id, input.userId, createdAt, subtotalKrw, discountKrw, shippingKrw, totalKrw);
+    db.prepare(`
+      INSERT INTO order_shipping_snapshots (
+        order_id, fee_krw, free_shipping_threshold_krw, qualification_basis
+      ) VALUES (?, ?, ?, ?)
+    `).run(
+      id,
+      shippingFeeKrw,
+      freeShippingThresholdKrw,
+      input.shippingPolicy.qualificationBasis,
+    );
 
     const insertItem = db.prepare(`
       INSERT INTO order_items (order_id, product_id, name, unit_price_krw, quantity)

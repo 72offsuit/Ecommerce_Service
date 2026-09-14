@@ -1,4 +1,4 @@
-import type { Coupon, Order, Product, TestUser } from "../server/commerce/models";
+import type { Coupon, Order, Product, ShippingPolicy, TestUser } from "../server/commerce/models";
 
 export type { Coupon, TestUser };
 
@@ -26,6 +26,8 @@ export type CartSummary = {
   subtotalKrw: number;
   discountKrw: number;
   shippingKrw: number;
+  shippingPolicy: ShippingPolicy;
+  freeShippingRemainingKrw: number;
   totalKrw: number;
   selectedCoupon: SelectedCoupon | null;
 };

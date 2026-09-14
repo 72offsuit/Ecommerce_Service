@@ -5,6 +5,7 @@ import { getSelectedCoupon } from "./coupons.ts";
 import { CommerceError } from "./errors.ts";
 import type { Coupon, Order } from "./models.ts";
 import { saveOrder } from "./orders.ts";
+import { calculateShipping, getShippingPolicy } from "./shipping.ts";
 import { withImmediateTransaction } from "./transaction.ts";
 import { assertActiveProduct, assertAmount, assertProduct, assertQuantity, assertUser } from "./validation.ts";
 
@@ -39,13 +40,20 @@ export function getCartSummary(db: DatabaseSync, userId: string): CartSummary {
   const subtotalKrw = items.reduce((total, item) => assertAmount(total + item.lineTotalKrw), 0);
   const coupon = getSelectedCoupon(db, userId);
   const discountKrw = calculateDiscount(subtotalKrw, coupon);
-  const shippingKrw = 0;
+  const shippingPolicy = getShippingPolicy();
+  const { shippingKrw, freeShippingRemainingKrw } = calculateShipping(
+    subtotalKrw,
+    items.length,
+    shippingPolicy,
+  );
   const totalKrw = assertAmount(assertAmount(subtotalKrw + shippingKrw) - discountKrw);
   return {
     items,
     subtotalKrw,
     discountKrw,
     shippingKrw,
+    shippingPolicy,
+    freeShippingRemainingKrw,
     totalKrw,
     selectedCoupon: coupon
       ? {
@@ -122,6 +130,7 @@ export function checkout(db: DatabaseSync, userId: string): Order {
       subtotalKrw: cart.subtotalKrw,
       discountKrw: cart.discountKrw,
       shippingKrw: cart.shippingKrw,
+      shippingPolicy: cart.shippingPolicy,
       totalKrw: cart.totalKrw,
       coupon: cart.discountKrw > 0 ? cart.selectedCoupon?.coupon ?? null : null,
       items: cart.items.map(({ productId, name, unitPriceKrw, quantity }) => ({

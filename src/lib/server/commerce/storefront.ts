@@ -27,6 +27,8 @@ export function getStorefrontData(selectedUserId?: string): {
           subtotalKrw: cart.subtotalKrw,
           discountKrw: cart.discountKrw,
           shippingKrw: cart.shippingKrw,
+          shippingPolicy: cart.shippingPolicy,
+          freeShippingRemainingKrw: cart.freeShippingRemainingKrw,
           totalKrw: cart.totalKrw,
           selectedCoupon: cart.selectedCoupon,
         },

@@ -34,17 +34,25 @@ export type OrderItem = {
   quantity: number;
 };
 
+export type ShippingPolicy = {
+  feeKrw: number;
+  freeShippingThresholdKrw: number;
+  qualificationBasis: "subtotal_before_discount";
+};
+
 export type NewOrder = {
   userId: string;
   subtotalKrw: number;
   discountKrw: number;
   shippingKrw: number;
+  shippingPolicy: ShippingPolicy;
   totalKrw: number;
   coupon: Coupon | null;
   items: OrderItem[];
 };
 
-type OrderDetails = Omit<NewOrder, "subtotalKrw" | "discountKrw" | "shippingKrw"> & {
+type OrderDetails = Omit<NewOrder, "subtotalKrw" | "discountKrw" | "shippingKrw" | "shippingPolicy"> & {
+  shippingPolicy: ShippingPolicy | null;
   id: string;
   createdAt: string;
 };
