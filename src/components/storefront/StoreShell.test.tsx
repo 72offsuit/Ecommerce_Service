@@ -5,7 +5,7 @@ import StoreShell from "./StoreShell";
 
 const storefront = vi.hoisted(() => ({
   users: [{ id: "a", name: "사용자 A" }, { id: "b", name: "사용자 B" }],
-  state: { user: { id: "a", name: "사용자 A" }, cart: { items: [{ quantity: 2 }, { quantity: 3 }] } },
+  state: { user: { id: "a", name: "사용자 A" }, cart: { items: [{ quantity: 2 }, { quantity: 3 }], shippingPolicy: { freeShippingThresholdKrw: 40000 } } },
   interactionLocked: false,
   error: undefined as string | undefined,
   notice: undefined as string | undefined,

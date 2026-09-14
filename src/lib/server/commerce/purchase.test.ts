@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCart, saveCartItem } from "./cart";
 import { getSelectedCoupon, listCouponsForUser, setCartCoupon } from "./coupons";
 import { openDatabase } from "./database";
@@ -33,10 +33,11 @@ describe("서버 구매 규칙", () => {
 
   afterEach(() => {
     db.close();
+    vi.unstubAllEnvs();
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it("서버 상품 단가로 항목과 전체 합계를 계산하고 배송비는 0원이다", () => {
+  it("서버 상품 단가와 배송 정책으로 주문 예상 금액을 계산한다", () => {
     addToCart(db, userA, appleId, 2);
     const cart = addToCart(db, userA, chickenId, 1);
 
@@ -47,10 +48,68 @@ describe("서버 구매 규칙", () => {
       ],
       subtotalKrw: 15700,
       discountKrw: 0,
-      shippingKrw: 0,
-      totalKrw: 15700,
+      shippingKrw: 3000,
+      shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 40000, qualificationBasis: "subtotal_before_discount" },
+      freeShippingRemainingKrw: 24300,
+      totalKrw: 18700,
       selectedCoupon: null,
     });
+  });
+
+  it("빈 장바구니에는 배송비를 부과하지 않고 할인 전 40,000원 경계로 무료배송을 판정한다", () => {
+    expect(getCartSummary(db, userB)).toMatchObject({
+      shippingKrw: 0, freeShippingRemainingKrw: 40000, totalKrw: 0,
+    });
+    db.prepare("UPDATE products SET price_krw = 39999 WHERE id = ?").run(appleId);
+    setCartCoupon(db, userB, "fixed-3000");
+    expect(addToCart(db, userB, appleId, 1)).toMatchObject({
+      subtotalKrw: 39999,
+      discountKrw: 3000,
+      shippingKrw: 3000,
+      freeShippingRemainingKrw: 1,
+      totalKrw: 39999,
+    });
+
+    db.prepare("UPDATE products SET price_krw = 40000 WHERE id = ?").run(appleId);
+    expect(getCartSummary(db, userB)).toMatchObject({
+      subtotalKrw: 40000,
+      discountKrw: 3000,
+      shippingKrw: 0,
+      freeShippingRemainingKrw: 0,
+      totalKrw: 37000,
+    });
+    expect(checkout(db, userB)).toMatchObject({
+      subtotalKrw: 40000,
+      discountKrw: 3000,
+      shippingKrw: 0,
+      totalKrw: 37000,
+    });
+  });
+
+  it("설정값으로 배송비를 계산하고 주문 뒤 정책이 바뀌어도 당시 금액과 정책을 보존한다", () => {
+    vi.stubEnv("ECOMMERCE_SHIPPING_FEE_KRW", "2500");
+    vi.stubEnv("ECOMMERCE_FREE_SHIPPING_THRESHOLD_KRW", "5000");
+    expect(addToCart(db, userA, appleId, 1)).toMatchObject({
+      shippingKrw: 2500, freeShippingRemainingKrw: 1100, totalKrw: 6400,
+    });
+    const order = checkout(db, userA);
+    expect(order).toMatchObject({
+      shippingKrw: 2500,
+      totalKrw: 6400,
+      shippingPolicy: { feeKrw: 2500, freeShippingThresholdKrw: 5000, qualificationBasis: "subtotal_before_discount" },
+    });
+
+    vi.stubEnv("ECOMMERCE_SHIPPING_FEE_KRW", "4000");
+    vi.stubEnv("ECOMMERCE_FREE_SHIPPING_THRESHOLD_KRW", "10000");
+    expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(addToCart(db, userA, appleId, 1)).toMatchObject({
+      shippingKrw: 4000, freeShippingRemainingKrw: 6100, totalKrw: 7900,
+    });
+  });
+
+  it("잘못된 배송 설정값은 주문 금액으로 사용하지 않는다", () => {
+    vi.stubEnv("ECOMMERCE_SHIPPING_FEE_KRW", "-1");
+    expect(() => getCartSummary(db, userA)).toThrow("ECOMMERCE_SHIPPING_FEE_KRW은 0 이상의 정수여야 합니다.");
   });
 
   it("사용자별 보유 쿠폰을 구분하고 미보유 쿠폰 선택을 거부한다", () => {
@@ -76,26 +135,26 @@ describe("서버 구매 규칙", () => {
     expect(addToCart(db, userB, "dummyjson-21", 1)).toMatchObject({
       subtotalKrw: 1500,
       discountKrw: 1500,
-      totalKrw: 0,
+      totalKrw: 3000,
       selectedCoupon: { applicable: true },
     });
     expect(getSelectedCoupon(db, userA)).toBeNull();
     setCartCoupon(db, userB, null);
-    expect(getCartSummary(db, userB)).toMatchObject({ selectedCoupon: null, totalKrw: 1500 });
+    expect(getCartSummary(db, userB)).toMatchObject({ selectedCoupon: null, totalKrw: 4500 });
   });
 
   it("정률 쿠폰은 basis point로 계산하고 1원 미만을 버리며 장바구니 변경 후 다시 계산한다", () => {
     setCartCoupon(db, userB, "rate-10");
     expect(addToCart(db, userB, "dummyjson-21", 1)).toMatchObject({
-      subtotalKrw: 1500, discountKrw: 150, totalKrw: 1350,
+      subtotalKrw: 1500, discountKrw: 150, totalKrw: 4350,
     });
     expect(updateCartQuantity(db, userB, "dummyjson-21", 3)).toMatchObject({
-      subtotalKrw: 4500, discountKrw: 450, totalKrw: 4050,
+      subtotalKrw: 4500, discountKrw: 450, totalKrw: 7050,
     });
     db.prepare("UPDATE products SET price_krw = 9, unit_cost_krw = 7 WHERE id = ?").run(appleId);
     addToCart(db, userB, appleId, 1);
     removeFromCart(db, userB, "dummyjson-21");
-    expect(getCartSummary(db, userB)).toMatchObject({ subtotalKrw: 9, discountKrw: 0, totalKrw: 9 });
+    expect(getCartSummary(db, userB)).toMatchObject({ subtotalKrw: 9, discountKrw: 0, totalKrw: 3009 });
   });
 
   it("반복 담기는 합산하고 사용자별 수정과 삭제를 격리한다", () => {
@@ -170,7 +229,7 @@ describe("서버 구매 규칙", () => {
 
     expect(order).toMatchObject({
       userId: userA,
-      totalKrw: 9000,
+      totalKrw: 12000,
       items: [{ productId: appleId, name: "새 사과", unitPriceKrw: 4500, quantity: 2 }],
     });
     expect(order.id).toMatch(/^[0-9a-f-]{36}$/i);
@@ -197,8 +256,8 @@ describe("서버 구매 규칙", () => {
     expect(first).toMatchObject({
       subtotalKrw: 7800,
       discountKrw: 3000,
-      shippingKrw: 0,
-      totalKrw: 4800,
+      shippingKrw: 3000,
+      totalKrw: 7800,
       coupon: { id: "fixed-3000", kind: "fixed", amountKrw: 3000 },
     });
     expect(getCart(db, userB)).toEqual([]);
@@ -207,7 +266,7 @@ describe("서버 구매 규칙", () => {
 
     addToCart(db, userB, appleId, 1);
     setCartCoupon(db, userB, "fixed-3000");
-    expect(checkout(db, userB)).toMatchObject({ discountKrw: 3000, totalKrw: 900 });
+    expect(checkout(db, userB)).toMatchObject({ discountKrw: 3000, totalKrw: 3900 });
     expect(listOrders(db, userB)).toHaveLength(2);
   });
 
@@ -217,7 +276,7 @@ describe("서버 구매 규칙", () => {
     setCartCoupon(db, userB, "rate-10");
 
     expect(checkout(db, userB)).toMatchObject({
-      subtotalKrw: 0, discountKrw: 0, totalKrw: 0, coupon: null,
+      subtotalKrw: 0, discountKrw: 0, shippingKrw: 3000, totalKrw: 3000, coupon: null,
     });
     expect(db.prepare("SELECT COUNT(*) AS count FROM order_coupon_snapshots").get()?.count).toBe(0);
   });
@@ -234,13 +293,13 @@ describe("서버 구매 규칙", () => {
     expect(getSelectedCoupon(db, userB)?.id).toBe("rate-10");
 
     db.exec("DROP TRIGGER fail_coupon_clear");
-    expect(checkout(db, userB)).toMatchObject({ discountKrw: 780, totalKrw: 7020 });
+    expect(checkout(db, userB)).toMatchObject({ discountKrw: 780, totalKrw: 10020 });
   });
 
-  it("0원 상품도 구매한다", () => {
+  it("0원 상품에도 배송 정책을 적용해 구매한다", () => {
     db.prepare("UPDATE products SET price_krw = 0, unit_cost_krw = 0 WHERE id = ?").run(appleId);
-    expect(addToCart(db, userA, appleId, 1).totalKrw).toBe(0);
-    expect(checkout(db, userA).totalKrw).toBe(0);
+    expect(addToCart(db, userA, appleId, 1).totalKrw).toBe(3000);
+    expect(checkout(db, userA).totalKrw).toBe(3000);
     expect(getCart(db, userA)).toEqual([]);
   });
 
@@ -293,7 +352,7 @@ describe("서버 구매 규칙", () => {
       db.exec("DROP TRIGGER fail_purchase");
       const order = checkout(db, userA);
       expect(getOrder(db, userA, order.id)).toEqual(order);
-      expect(order.totalKrw).toBe(15700);
+      expect(order.totalKrw).toBe(18700);
       expect(getCart(db, userA)).toEqual([]);
     },
   );

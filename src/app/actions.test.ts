@@ -53,7 +53,7 @@ describe("구매 서버 액션 연결", () => {
 
     expect(await addItemAction("dummyjson-16")).toMatchObject({
       ok: true,
-      state: { user: { id: "test-user-1" }, cart: { totalKrw: 3900 } },
+      state: { user: { id: "test-user-1" }, cart: { totalKrw: 6900 } },
     });
     const selection = await selectUserAction("test-user-2");
     expect(selection).toMatchObject({
@@ -67,9 +67,9 @@ describe("구매 서버 액션 연결", () => {
       httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30,
     });
     await addItemAction("dummyjson-19");
-    expect(getStorefrontData(selectedUser).initialState.cart.totalKrw).toBe(7900);
+    expect(getStorefrontData(selectedUser).initialState.cart.totalKrw).toBe(10900);
     expect(await selectUserAction("test-user-1")).toMatchObject({
-      ok: true, state: { cart: { totalKrw: 3900 } },
+      ok: true, state: { cart: { totalKrw: 6900 } },
     });
   });
 
@@ -95,7 +95,7 @@ describe("구매 서버 액션 연결", () => {
     expect(selectedUser).toBe("test-user-2");
     expect(await addItemAction("missing-product")).toMatchObject({ ok: false });
     expect(await setQuantityAction("dummyjson-16", 100)).toMatchObject({ ok: false });
-    expect(getStorefrontData(selectedUser).initialState.cart.totalKrw).toBe(3900);
+    expect(getStorefrontData(selectedUser).initialState.cart.totalKrw).toBe(6900);
   });
 
   it("보유 쿠폰을 선택·해제하고 주문 후에도 다시 사용한다", async () => {
@@ -108,26 +108,26 @@ describe("구매 서버 액션 연결", () => {
         cart: {
           subtotalKrw: 3900,
           discountKrw: 3000,
-          totalKrw: 900,
+          totalKrw: 3900,
           selectedCoupon: { coupon: { id: "fixed-3000" }, applicable: true },
         },
       },
     });
     expect(await setCouponAction(null)).toMatchObject({
-      ok: true, state: { cart: { discountKrw: 0, totalKrw: 3900, selectedCoupon: null } },
+      ok: true, state: { cart: { discountKrw: 0, totalKrw: 6900, selectedCoupon: null } },
     });
     expect(await setCouponAction("rate-10")).toMatchObject({
-      ok: true, state: { cart: { discountKrw: 390, totalKrw: 3510 } },
+      ok: true, state: { cart: { discountKrw: 390, totalKrw: 6510 } },
     });
 
     expect(await checkoutAction()).toMatchObject({
       ok: true,
       state: { coupons: [{ id: "fixed-3000" }, { id: "rate-10" }], cart: { selectedCoupon: null } },
-      order: { totalKrw: 3510 },
+      order: { totalKrw: 6510 },
     });
     await addItemAction("dummyjson-16");
     expect(await setCouponAction("rate-10")).toMatchObject({
-      ok: true, state: { cart: { discountKrw: 390, totalKrw: 3510 } },
+      ok: true, state: { cart: { discountKrw: 390, totalKrw: 6510 } },
     });
   });
 
@@ -135,7 +135,7 @@ describe("구매 서버 액션 연결", () => {
     await addItemAction("dummyjson-16");
     expect(await setCouponAction("fixed-3000")).toMatchObject({ ok: false });
     expect(getStorefrontData().initialState.cart).toMatchObject({
-      discountKrw: 0, totalKrw: 3900, selectedCoupon: null,
+      discountKrw: 0, totalKrw: 6900, selectedCoupon: null,
     });
     expect(await setCouponAction("missing-coupon")).toMatchObject({ ok: false });
   });
@@ -145,14 +145,14 @@ describe("구매 서버 액션 연결", () => {
     await addItemAction("dummyjson-19");
     await setQuantityAction("dummyjson-16", 2);
     expect(await removeItemAction("dummyjson-19")).toMatchObject({
-      ok: true, state: { cart: { totalKrw: 7800 } },
+      ok: true, state: { cart: { totalKrw: 10800 } },
     });
 
     const result = await checkoutAction();
     expect(result).toMatchObject({
       ok: true,
       state: { cart: { items: [], totalKrw: 0 } },
-      order: { totalKrw: 7800 },
+      order: { totalKrw: 10800 },
     });
     if (!result.ok || !result.order) {
       throw new Error("주문 결과가 없습니다.");
@@ -176,7 +176,7 @@ describe("구매 서버 액션 연결", () => {
       ok: false,
       message: "요청 결과를 확인하지 못했습니다. 새로고침 후 장바구니를 확인해 주세요.",
     });
-    expect(getStorefrontData().initialState.cart.totalKrw).toBe(3900);
+    expect(getStorefrontData().initialState.cart.totalKrw).toBe(6900);
     expect(withCommerceDatabase((db) => listOrders(db, "test-user-1"))).toEqual([]);
   });
 });

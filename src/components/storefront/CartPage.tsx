@@ -91,9 +91,14 @@ export default function CartPage() {
             <dl className={styles.amounts}>
               <div><dt>상품 금액</dt><dd>{formatWon(cart.subtotalKrw)}</dd></div>
               <div><dt>쿠폰 할인</dt><dd>{cart.discountKrw > 0 ? `-${formatWon(cart.discountKrw)}` : formatWon(0)}</dd></div>
-              <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
+              <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} {cart.shippingKrw === 0 ? <span className={styles.muted}>(무료)</span> : null}</dd></div>
               <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
             </dl>
+            <p className={styles.muted}>
+              {cart.freeShippingRemainingKrw > 0
+                ? `무료배송까지 ${formatWon(cart.freeShippingRemainingKrw)} 더 담아 주세요.`
+                : "무료배송 조건을 충족했습니다."}
+            </p>
             <StoreLink href="/checkout" variant="primary" locked={interactionLocked || hasInactiveProduct}>주문 확인하기</StoreLink>
             {hasInactiveProduct ? <p className={styles.unavailable}>판매중단 상품을 삭제한 뒤 주문해 주세요.</p> : null}
             <p className={styles.muted}>다음 단계에서 상품과 금액을 확인한 뒤 모의 주문을 진행합니다.</p>

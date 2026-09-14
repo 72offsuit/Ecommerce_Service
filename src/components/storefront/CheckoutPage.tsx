@@ -110,7 +110,7 @@ export default function CheckoutPage() {
             <section>
               <div className={styles.sectionHeading}><h2>배송 및 결제 안내</h2></div>
               <dl className={styles.details}>
-                <div><dt>배송비</dt><dd>무료배송</dd></div>
+                <div><dt>배송비</dt><dd>{cart.shippingKrw === 0 ? "무료배송" : formatWon(cart.shippingKrw)}</dd></div>
                 <div><dt>배송지</dt><dd>모의 주문으로 배송지를 입력하지 않습니다.</dd></div>
                 <div><dt>결제 방식</dt><dd>모의 결제 · 실제 결제가 이루어지지 않습니다.</dd></div>
               </dl>
@@ -121,9 +121,10 @@ export default function CheckoutPage() {
             <dl className={styles.amounts}>
               <div><dt>상품 금액</dt><dd>{formatWon(cart.subtotalKrw)}</dd></div>
               <div><dt>쿠폰 할인</dt><dd>{cart.discountKrw > 0 ? `-${formatWon(cart.discountKrw)}` : formatWon(0)}</dd></div>
-              <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
+              <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} {cart.shippingKrw === 0 ? <span className={styles.muted}>(무료)</span> : null}</dd></div>
               <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
             </dl>
+            <p className={styles.muted}>할인 전 상품 금액 {formatWon(cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송</p>
             <ActionButton locked={interactionLocked || hasInactiveProduct} aria-busy={checkoutPending || undefined} onClick={() => runAction(placeOrder, "checkout")}>
               모의 주문하기
             </ActionButton>

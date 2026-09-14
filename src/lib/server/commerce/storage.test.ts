@@ -32,6 +32,7 @@ function orderInput(userId = userA): NewOrder {
     subtotalKrw: 15700,
     discountKrw: 0,
     shippingKrw: 0,
+    shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 10000, qualificationBasis: "subtotal_before_discount" },
     totalKrw: 15700,
     coupon: null,
     items: [
@@ -261,6 +262,7 @@ describe("커머스 데이터 저장", () => {
       subtotalKrw: null,
       discountKrw: null,
       shippingKrw: null,
+      shippingPolicy: null,
       totalKrw: 5000,
       items: [{ productId: "legacy-product", unitPriceKrw: 5000, quantity: 1 }],
     });
@@ -448,6 +450,7 @@ describe("커머스 데이터 저장", () => {
       subtotalKrw: 0,
       discountKrw: 0,
       shippingKrw: 0,
+      shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 0, qualificationBasis: "subtotal_before_discount" },
       totalKrw: 0,
       coupon: null,
       items: [{ productId: appleId, name: "사과", unitPriceKrw: 0, quantity: 1 }],
@@ -455,6 +458,21 @@ describe("커머스 데이터 저장", () => {
 
     expect(getOrder(db, userA, order.id)).toEqual(order);
     expect(order).toMatchObject({ subtotalKrw: 0, discountKrw: 0, shippingKrw: 0 });
+  });
+
+  it("배송 정책 스냅샷이 없는 기존 주문의 저장 금액을 유지한다", () => {
+    const order = saveOrder(db, orderInput());
+    db.prepare("DELETE FROM order_shipping_snapshots WHERE order_id = ?").run(order.id);
+    vi.stubEnv("ECOMMERCE_SHIPPING_FEE_KRW", "5000");
+    vi.stubEnv("ECOMMERCE_FREE_SHIPPING_THRESHOLD_KRW", "50000");
+
+    expect(getOrder(db, userA, order.id)).toMatchObject({
+      subtotalKrw: 15700,
+      discountKrw: 0,
+      shippingKrw: 0,
+      shippingPolicy: null,
+      totalKrw: 15700,
+    });
   });
 
   it("주문 금액과 쿠폰 정책을 다른 데이터의 변경과 무관하게 보존한다", () => {

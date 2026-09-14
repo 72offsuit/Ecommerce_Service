@@ -15,17 +15,18 @@ const users = [{ id: "a", name: "사용자 A" }, { id: "b", name: "사용자 B" 
 const productName = "국내산 사과 1kg";
 const fixedCoupon = { id: "coupon-fixed-3000", name: "3천원 할인 쿠폰", kind: "fixed" as const, amountKrw: 3000 };
 const rateCoupon = { id: "coupon-rate-10", name: "10% 할인 쿠폰", kind: "rate" as const, rateBps: 1000 };
-const order: Order = {
+const order = {
   id: "order-saved-123",
   userId: "a",
   createdAt: "2026-09-06T03:00:00.000Z",
   subtotalKrw: 12000,
   discountKrw: 3000,
   shippingKrw: 0,
+  shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 10000, qualificationBasis: "subtotal_before_discount" },
   totalKrw: 9000,
   coupon: fixedCoupon,
   items: [{ productId: "apple", name: "주문 당시 사과", unitPriceKrw: 6000, quantity: 2 }],
-};
+} satisfies Order;
 
 function makeState(quantity = 2, activeStatus = true): PurchaseState {
   return {
@@ -34,8 +35,10 @@ function makeState(quantity = 2, activeStatus = true): PurchaseState {
       items: quantity ? [{ productId: "apple", name: productName, unitPriceKrw: 6900, quantity, lineTotalKrw: 6900 * quantity, activeStatus }] : [],
       subtotalKrw: 6900 * quantity,
       discountKrw: 0,
-      shippingKrw: 0,
-      totalKrw: 6900 * quantity,
+      shippingKrw: quantity === 0 || 6900 * quantity >= 40000 ? 0 : 3000,
+      shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 40000, qualificationBasis: "subtotal_before_discount" },
+      freeShippingRemainingKrw: quantity === 0 ? 40000 : Math.max(0, 40000 - 6900 * quantity),
+      totalKrw: 6900 * quantity + (quantity === 0 || 6900 * quantity >= 40000 ? 0 : 3000),
       selectedCoupon: null,
     },
     coupons: [],
@@ -51,7 +54,7 @@ function makeDiscountedState(): PurchaseState {
     cart: {
       ...state.cart,
       discountKrw: 3000,
-      totalKrw: 10800,
+      totalKrw: 13800,
       selectedCoupon: { coupon: fixedCoupon, applicable: true },
     },
   };
@@ -148,8 +151,24 @@ describe("장바구니 페이지", () => {
     render(<CartPage />);
     const summary = screen.getByRole("complementary", { name: "장바구니 금액 요약" });
     expect(within(summary).getByText("-3,000원")).toBeInTheDocument();
-    expect(within(summary).getByText("10,800원")).toBeInTheDocument();
+    expect(within(summary).getAllByText("13,800원")).toHaveLength(2);
+    expect(within(summary).getByText("3,000원")).toBeInTheDocument();
     expect(within(summary).getByText("최종 결제 금액")).toBeInTheDocument();
+  });
+
+  it("무료배송 부족액을 안내하고 충족 후에는 무료 표시를 한다", () => {
+    setContext();
+    const { rerender } = render(<CartPage />);
+    const paidSummary = screen.getByRole("complementary", { name: "장바구니 금액 요약" });
+    expect(within(paidSummary).getByText("무료배송까지 26,200원 더 담아 주세요.")).toBeInTheDocument();
+    expect(within(paidSummary).getByText("3,000원")).toBeInTheDocument();
+    expect(within(paidSummary).queryByText("(무료)")).not.toBeInTheDocument();
+
+    setContext({ state: makeState(6) });
+    rerender(<CartPage />);
+    const freeSummary = screen.getByRole("complementary", { name: "장바구니 금액 요약" });
+    expect(within(freeSummary).getByText("무료배송 조건을 충족했습니다.")).toBeInTheDocument();
+    expect(within(freeSummary).getByText("(무료)")).toBeInTheDocument();
   });
 
   it("판매중단 상품은 상세와 수량 변경을 숨기고 삭제만 허용하며 주문 이동을 막는다", async () => {
@@ -167,13 +186,13 @@ describe("장바구니 페이지", () => {
 });
 
 describe("주문 확인 페이지", () => {
-  it("주문 상품과 사용자, 무료배송 및 모의 결제를 확인한 뒤 주문한다", async () => {
+  it("주문 상품과 사용자, 유료 배송 및 모의 결제를 확인한 뒤 주문한다", async () => {
     const context = setContext();
     const user = userEvent.setup();
     render(<CheckoutPage />);
     expect(screen.getByRole("heading", { level: 1, name: "주문 확인" })).toBeInTheDocument();
     expect(screen.getByText("사용자 A")).toBeInTheDocument();
-    expect(screen.getByText("무료배송")).toBeInTheDocument();
+    expect(screen.getByText("할인 전 상품 금액 40,000원 이상 무료배송")).toBeInTheDocument();
     expect(screen.getByText("모의 주문으로 배송지를 입력하지 않습니다.")).toBeInTheDocument();
     expect(screen.getByText("모의 결제 · 실제 결제가 이루어지지 않습니다.")).toBeInTheDocument();
     expect(screen.getByText("사용 가능한 쿠폰이 없습니다.")).toBeInTheDocument();
@@ -228,7 +247,7 @@ describe("주문 확인 페이지", () => {
 
     const summary = screen.getByRole("complementary", { name: "주문 금액 요약" });
     expect(within(summary).getByText("-3,000원")).toBeInTheDocument();
-    expect(within(summary).getByText("10,800원")).toBeInTheDocument();
+    expect(within(summary).getAllByText("13,800원")).toHaveLength(2);
   });
 
   it("빈 장바구니에서는 주문할 수 없다", () => {
@@ -278,6 +297,7 @@ describe("주문 완료 페이지", () => {
     expect(within(summary).getByText("-3,000원")).toBeInTheDocument();
     expect(within(summary).getByText("9,000원")).toBeInTheDocument();
     expect(within(summary).getByText("(무료)")).toBeInTheDocument();
+    expect(within(summary).getByText("할인 전 상품 금액 10,000원 이상 무료배송 · 기본 배송비 3,000원")).toBeInTheDocument();
     expect(within(summary).getByText("최종 결제 금액")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "계속 쇼핑하기" })).toHaveAttribute("href", "/");
   });
@@ -289,9 +309,10 @@ describe("주문 완료 페이지", () => {
       subtotalKrw: null,
       discountKrw: null,
       shippingKrw: null,
+      shippingPolicy: null,
     }} />);
     const summary = screen.getByRole("complementary", { name: "완료된 주문 정보" });
-    expect(within(summary).getAllByText("알 수 없음")).toHaveLength(3);
+    expect(within(summary).getAllByText("알 수 없음")).toHaveLength(4);
     expect(within(summary).queryByText("(무료)")).not.toBeInTheDocument();
     expect(within(summary).getByText("9,000원")).toBeInTheDocument();
   });

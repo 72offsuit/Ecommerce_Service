@@ -1,6 +1,7 @@
 "use client";
 
 import type { PurchaseProduct } from "@/lib/commerce/types";
+import { formatWon } from "@/lib/commerce/format";
 import ProductImage from "./ProductImage";
 import { StoreLink } from "./Controls";
 import { useStorefront } from "./StorefrontProvider";
@@ -9,7 +10,7 @@ import useHeroCarousel from "./useHeroCarousel";
 import styles from "./home.module.css";
 
 export default function HomeHero({ products }: { products: PurchaseProduct[] }) {
-  const { interactionLocked } = useStorefront();
+  const { state, interactionLocked } = useStorefront();
   const carousel = useHeroCarousel(heroBanners.length, interactionLocked);
   const banner = heroBanners[carousel.activeIndex];
   const bannerProducts = banner.productIds.flatMap((id) => products.filter((product) => product.id === id));
@@ -33,7 +34,7 @@ export default function HomeHero({ products }: { products: PurchaseProduct[] }) 
             <h1 id="home-title">{banner.title}</h1>
             <p className={styles.heroDescription}>{banner.description[0]}<br />{banner.description[1]}</p>
             <ul className={styles.heroBenefits} aria-label="구매 안내">
-              <li>배송비 0원</li>
+              <li>{formatWon(state.cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송</li>
               <li>간편한 모의 주문</li>
             </ul>
             <div className={styles.heroActions}>
