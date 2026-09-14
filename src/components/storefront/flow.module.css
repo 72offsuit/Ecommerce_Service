@@ -270,6 +270,12 @@
   font-size: var(--ds-typography-body-sm-font-size);
 }
 
+.unavailable {
+  color: var(--ds-colors-error);
+  font-size: var(--ds-typography-body-sm-font-size);
+  font-weight: var(--ds-typography-label-md-font-weight);
+}
+
 .summary > .muted {
   padding-top: var(--ds-spacing-base);
   border-top: 1px solid var(--ds-colors-border);

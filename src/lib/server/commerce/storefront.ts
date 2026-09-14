@@ -1,5 +1,5 @@
 import type { PurchaseProduct, PurchaseState, TestUser } from "../../commerce/types";
-import { listProducts, listUsers } from "./catalog";
+import { listActiveProducts, listUsers } from "./catalog";
 import { listCouponsForUser } from "./coupons";
 import type { Order } from "./models";
 import { getOrder } from "./orders";
@@ -21,8 +21,8 @@ export function getStorefrontData(selectedUserId?: string): {
         user: { id: user.id, name: user.name },
         coupons: listCouponsForUser(db, user.id),
         cart: {
-          items: cart.items.map(({ productId, name, unitPriceKrw, quantity, lineTotalKrw }) => ({
-            productId, name, unitPriceKrw, quantity, lineTotalKrw,
+          items: cart.items.map(({ productId, name, unitPriceKrw, quantity, lineTotalKrw, activeStatus }) => ({
+            productId, name, unitPriceKrw, quantity, lineTotalKrw, activeStatus,
           })),
           subtotalKrw: cart.subtotalKrw,
           discountKrw: cart.discountKrw,
@@ -37,7 +37,13 @@ export function getStorefrontData(selectedUserId?: string): {
 
 export function getProducts(): PurchaseProduct[] {
   return withCommerceDatabase((db) => (
-    listProducts(db).map(({ id, name, priceKrw, imageUrl }) => ({ id, name, priceKrw, imageUrl }))
+    listActiveProducts(db).map(({ id, name, priceKrw, imageUrl, category }) => ({
+      id,
+      name,
+      priceKrw,
+      imageUrl,
+      category: category!,
+    }))
   ));
 }
 

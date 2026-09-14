@@ -12,6 +12,7 @@ export default function CheckoutPage() {
   const { isPending, activeActionKey, runAction } = useLocalAction(interactionLocked);
   const { user, cart, coupons } = state;
   const checkoutPending = isPending && activeActionKey === "checkout";
+  const hasInactiveProduct = cart.items.some((item) => !item.activeStatus);
 
   return (
     <section className={styles.page}>
@@ -39,6 +40,7 @@ export default function CheckoutPage() {
                     <div className={styles.itemInfo}>
                       <h3>{item.name}</h3>
                       <p className={styles.muted}>{formatWon(item.unitPriceKrw)} / 개</p>
+                      {item.activeStatus ? null : <p className={styles.unavailable}>판매중단</p>}
                     </div>
                     <p>{item.quantity}개</p>
                     <p className={styles.itemPrice}>{formatWon(item.lineTotalKrw)}</p>
@@ -122,9 +124,10 @@ export default function CheckoutPage() {
               <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
               <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
             </dl>
-            <ActionButton locked={interactionLocked} aria-busy={checkoutPending || undefined} onClick={() => runAction(placeOrder, "checkout")}>
+            <ActionButton locked={interactionLocked || hasInactiveProduct} aria-busy={checkoutPending || undefined} onClick={() => runAction(placeOrder, "checkout")}>
               모의 주문하기
             </ActionButton>
+            {hasInactiveProduct ? <p className={styles.unavailable}>판매중단 상품을 장바구니에서 삭제해 주세요.</p> : null}
             <p className={styles.muted}>상품과 수량을 확인해 주세요. 주문이 완료되면 장바구니가 비워집니다.</p>
           </aside>
         </div>

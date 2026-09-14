@@ -42,8 +42,8 @@ describe("서버 구매 규칙", () => {
 
     expect(cart).toEqual({
       items: [
-        { productId: appleId, name: "사과", unitPriceKrw: 3900, quantity: 2, lineTotalKrw: 7800 },
-        { productId: chickenId, name: "닭고기", unitPriceKrw: 7900, quantity: 1, lineTotalKrw: 7900 },
+        { productId: appleId, name: "사과", unitPriceKrw: 3900, quantity: 2, lineTotalKrw: 7800, activeStatus: true },
+        { productId: chickenId, name: "닭고기", unitPriceKrw: 7900, quantity: 1, lineTotalKrw: 7900, activeStatus: true },
       ],
       subtotalKrw: 15700,
       discountKrw: 0,
@@ -92,7 +92,7 @@ describe("서버 구매 규칙", () => {
     expect(updateCartQuantity(db, userB, "dummyjson-21", 3)).toMatchObject({
       subtotalKrw: 4500, discountKrw: 450, totalKrw: 4050,
     });
-    db.prepare("UPDATE products SET price_krw = 9 WHERE id = ?").run(appleId);
+    db.prepare("UPDATE products SET price_krw = 9, unit_cost_krw = 7 WHERE id = ?").run(appleId);
     addToCart(db, userB, appleId, 1);
     removeFromCart(db, userB, "dummyjson-21");
     expect(getCartSummary(db, userB)).toMatchObject({ subtotalKrw: 9, discountKrw: 0, totalKrw: 9 });
@@ -146,6 +146,21 @@ describe("서버 구매 규칙", () => {
     expect(listOrders(db, userA)).toEqual([]);
   });
 
+  it("판매중단 상품은 기존 장바구니에서 보존하되 수량 변경과 주문을 막고 삭제만 허용한다", () => {
+    saveCartItem(db, userA, appleId, 2);
+    db.prepare("UPDATE products SET active_status = 0 WHERE id = ?").run(appleId);
+
+    expect(getCartSummary(db, userA)).toMatchObject({
+      items: [{ productId: appleId, name: "사과", quantity: 2, activeStatus: false }],
+      subtotalKrw: 7800,
+    });
+    expect(() => addToCart(db, userA, appleId, 1)).toThrow("판매가 종료된 상품입니다.");
+    expect(() => updateCartQuantity(db, userA, appleId, 3)).toThrow("판매가 종료된 상품입니다.");
+    expect(() => checkout(db, userA)).toThrow("판매가 종료된 상품을 삭제한 뒤 주문해 주세요.");
+    expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 2 }]);
+    expect(removeFromCart(db, userA, appleId).items).toEqual([]);
+  });
+
   it("주문 시점의 이름과 단가를 저장하고 해당 사용자 장바구니만 비운다", () => {
     addToCart(db, userA, appleId, 2);
     addToCart(db, userB, chickenId, 1);
@@ -197,7 +212,7 @@ describe("서버 구매 규칙", () => {
   });
 
   it("실제 할인액이 0원이면 쿠폰 주문 스냅샷을 저장하지 않는다", () => {
-    db.prepare("UPDATE products SET price_krw = 0 WHERE id = ?").run(appleId);
+    db.prepare("UPDATE products SET price_krw = 0, unit_cost_krw = 0 WHERE id = ?").run(appleId);
     addToCart(db, userB, appleId, 1);
     setCartCoupon(db, userB, "rate-10");
 
@@ -223,7 +238,7 @@ describe("서버 구매 규칙", () => {
   });
 
   it("0원 상품도 구매한다", () => {
-    db.prepare("UPDATE products SET price_krw = 0 WHERE id = ?").run(appleId);
+    db.prepare("UPDATE products SET price_krw = 0, unit_cost_krw = 0 WHERE id = ?").run(appleId);
     expect(addToCart(db, userA, appleId, 1).totalKrw).toBe(0);
     expect(checkout(db, userA).totalKrw).toBe(0);
     expect(getCart(db, userA)).toEqual([]);

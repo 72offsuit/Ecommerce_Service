@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { calculateUnitCost } from "./product-economics.ts";
 import { schema } from "./schema.ts";
 import { seedCoupons, seedProducts, seedUserCoupons, seedUsers } from "./seed-data.ts";
 
@@ -25,6 +26,30 @@ export function initializeDatabase(db: DatabaseSync): void {
         CHECK (shipping_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})`);
     }
 
+    const productColumnNames = new Set(
+      (db.prepare("PRAGMA table_info(products)").all() as { name: string }[])
+        .map(({ name }) => name),
+    );
+    const activeStatusAdded = !productColumnNames.has("active_status");
+    if (activeStatusAdded) {
+      db.exec(`ALTER TABLE products ADD COLUMN active_status INTEGER NOT NULL DEFAULT 0
+        CHECK (active_status IN (0, 1))`);
+    }
+    if (!productColumnNames.has("category")) {
+      db.exec(`ALTER TABLE products ADD COLUMN category TEXT
+        CHECK (
+          (category IS NULL AND active_status = 0)
+          OR (category IS NOT NULL AND category IN ('fresh_food', 'meal_solution', 'dairy', 'beverage', 'household'))
+        )`);
+    }
+    if (!productColumnNames.has("unit_cost_krw")) {
+      db.exec(`ALTER TABLE products ADD COLUMN unit_cost_krw INTEGER
+        CHECK (
+          (unit_cost_krw IS NULL AND active_status = 0)
+          OR (unit_cost_krw IS NOT NULL AND unit_cost_krw BETWEEN 0 AND price_krw)
+        )`);
+    }
+
     const insertUser = db.prepare(`
       INSERT INTO users (id, name) VALUES (?, ?)
       ON CONFLICT (id) DO NOTHING
@@ -34,11 +59,25 @@ export function initializeDatabase(db: DatabaseSync): void {
     }
 
     const insertProduct = db.prepare(`
-      INSERT INTO products (id, name, price_krw, image_url, source_id, source_url)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO products (
+        id, name, price_krw, image_url, source_id, source_url,
+        category, unit_cost_krw, active_status
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO NOTHING
     `);
+    const backfillProduct = db.prepare(`
+      UPDATE products
+      SET category = COALESCE(category, ?),
+          unit_cost_krw = COALESCE(unit_cost_krw, ?),
+          active_status = CASE
+            WHEN ? = 1 THEN ?
+            ELSE active_status
+          END
+      WHERE id = ? AND (? = 1 OR category IS NULL OR unit_cost_krw IS NULL)
+    `);
     for (const product of seedProducts) {
+      const unitCostKrw = calculateUnitCost(product.priceKrw, product.category);
       insertProduct.run(
         product.id,
         product.name,
@@ -46,6 +85,19 @@ export function initializeDatabase(db: DatabaseSync): void {
         product.imageUrl,
         product.sourceId,
         product.sourceUrl,
+        product.category,
+        unitCostKrw,
+        product.activeStatus ? 1 : 0,
+      );
+      const storedPrice = db.prepare("SELECT price_krw AS priceKrw FROM products WHERE id = ?")
+        .get(product.id) as { priceKrw: number };
+      backfillProduct.run(
+        product.category,
+        calculateUnitCost(storedPrice.priceKrw, product.category),
+        activeStatusAdded ? 1 : 0,
+        product.activeStatus ? 1 : 0,
+        product.id,
+        activeStatusAdded ? 1 : 0,
       );
     }
 

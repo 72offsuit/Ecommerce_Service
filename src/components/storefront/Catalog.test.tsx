@@ -10,8 +10,8 @@ const storefront = vi.hoisted(() => ({ interactionLocked: false, addItem: vi.fn(
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
 const products: PurchaseProduct[] = [
-  { id: "apple", name: "국내산 사과 1kg", priceKrw: 6900, imageUrl: "https://example.com/apple.jpg" },
-  { id: "milk", name: "신선한 우유 1L", priceKrw: 3200, imageUrl: "https://example.com/milk.jpg" },
+  { id: "apple", name: "국내산 사과 1kg", priceKrw: 6900, imageUrl: "https://example.com/apple.jpg", category: "fresh_food" },
+  { id: "milk", name: "신선한 우유 1L", priceKrw: 3200, imageUrl: "https://example.com/milk.jpg", category: "dairy" },
 ];
 
 function deferred() {
@@ -41,6 +41,24 @@ describe("ProductListing", () => {
     render(<ProductListing products={products} />);
     await user.click(screen.getByRole("button", { name: `${products[0].name} 담기` }));
     expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith("apple");
+  });
+
+  it("전체를 기본 선택하고 한글 카테고리를 키보드로 선택해 상품 수와 목록을 갱신한다", async () => {
+    const user = userEvent.setup();
+    render(<ProductListing products={products} />);
+    const categoryGroup = screen.getByRole("group", { name: "카테고리" });
+    const all = within(categoryGroup).getByRole("radio", { name: "전체" });
+    const freshFood = within(categoryGroup).getByRole("radio", { name: "신선식품" });
+    const dairy = within(categoryGroup).getByRole("radio", { name: "유제품" });
+
+    expect(all).toBeChecked();
+    expect(screen.getByText("전체 상품 2개, 필요한 상품을 한눈에 둘러보세요.")).toBeInTheDocument();
+    freshFood.focus();
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(dairy).toBeChecked();
+    expect(screen.getByText("유제품 상품 1개, 필요한 상품을 한눈에 둘러보세요.")).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: products[1].name })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: products[0].name })).not.toBeInTheDocument();
   });
 
   it("요청 잠금 중 상품 링크와 버튼 DOM 및 색상 클래스를 유지한다", () => {
@@ -77,7 +95,7 @@ describe("ProductListing", () => {
 
   it("상품이 없으면 빈 목록을 안내한다", () => {
     render(<ProductListing products={[]} />);
-    expect(screen.getByText("표시할 상품이 없습니다.")).toBeInTheDocument();
+    expect(screen.getByText("선택한 카테고리에 표시할 상품이 없습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 

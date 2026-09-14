@@ -12,7 +12,10 @@ export const schema = `
     price_krw INTEGER NOT NULL CHECK (price_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
     image_url TEXT NOT NULL,
     source_id INTEGER NOT NULL UNIQUE,
-    source_url TEXT NOT NULL
+    source_url TEXT NOT NULL,
+    category TEXT NOT NULL CHECK (category IN ('fresh_food', 'meal_solution', 'dairy', 'beverage', 'household')),
+    unit_cost_krw INTEGER NOT NULL CHECK (unit_cost_krw BETWEEN 0 AND price_krw),
+    active_status INTEGER NOT NULL CHECK (active_status IN (0, 1))
   ) STRICT;
 
   CREATE TABLE IF NOT EXISTS cart_items (

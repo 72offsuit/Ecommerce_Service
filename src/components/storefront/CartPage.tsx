@@ -25,16 +25,23 @@ function CartItem({ item, interactionLocked, setQuantity, removeItem }: CartItem
   return (
     <article aria-label={`${item.name} 장바구니`} className={styles.cartItem} aria-busy={isPending || undefined}>
       <div className={styles.itemInfo}>
-        <h3><StoreLink href={`/products/${item.productId}`} locked={interactionLocked} className={styles.itemLink}>{item.name}</StoreLink></h3>
+        <h3>
+          {item.activeStatus ? (
+            <StoreLink href={`/products/${item.productId}`} locked={interactionLocked} className={styles.itemLink}>{item.name}</StoreLink>
+          ) : item.name}
+        </h3>
         <p className={styles.muted}>{formatWon(item.unitPriceKrw)} / 개</p>
+        {item.activeStatus ? null : <p className={styles.unavailable}>판매중단 · 삭제만 가능합니다.</p>}
       </div>
-      <QuantityControl
-        label={item.name}
-        quantity={item.quantity}
-        locked={interactionLocked}
-        busy={quantityPending}
-        onChange={(quantity) => runAction(() => setQuantity(item.productId, quantity), "quantity")}
-      />
+      {item.activeStatus ? (
+        <QuantityControl
+          label={item.name}
+          quantity={item.quantity}
+          locked={interactionLocked}
+          busy={quantityPending}
+          onChange={(quantity) => runAction(() => setQuantity(item.productId, quantity), "quantity")}
+        />
+      ) : <p>{item.quantity}개</p>}
       <p className={styles.itemPrice}>{formatWon(item.lineTotalKrw)}</p>
       <button
         type="button"
@@ -51,6 +58,7 @@ function CartItem({ item, interactionLocked, setQuantity, removeItem }: CartItem
 export default function CartPage() {
   const { state, interactionLocked, setQuantity, removeItem } = useStorefront();
   const { cart, user } = state;
+  const hasInactiveProduct = cart.items.some((item) => !item.activeStatus);
 
   return (
     <section className={styles.page}>
@@ -86,7 +94,8 @@ export default function CartPage() {
               <div><dt>배송비</dt><dd>{formatWon(cart.shippingKrw)} <span className={styles.muted}>(무료)</span></dd></div>
               <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(cart.totalKrw)}</dd></div>
             </dl>
-            <StoreLink href="/checkout" variant="primary" locked={interactionLocked}>주문 확인하기</StoreLink>
+            <StoreLink href="/checkout" variant="primary" locked={interactionLocked || hasInactiveProduct}>주문 확인하기</StoreLink>
+            {hasInactiveProduct ? <p className={styles.unavailable}>판매중단 상품을 삭제한 뒤 주문해 주세요.</p> : null}
             <p className={styles.muted}>다음 단계에서 상품과 금액을 확인한 뒤 모의 주문을 진행합니다.</p>
           </aside>
         </div>
