@@ -13,8 +13,8 @@ vi.mock("./StorefrontProvider", () => ({ useStorefront: vi.fn() }));
 
 const users = [{ id: "a", name: "사용자 A" }, { id: "b", name: "사용자 B" }];
 const productName = "국내산 사과 1kg";
-const fixedCoupon = { id: "coupon-fixed-3000", name: "3천원 할인 쿠폰", kind: "fixed" as const, amountKrw: 3000 };
-const rateCoupon = { id: "coupon-rate-10", name: "10% 할인 쿠폰", kind: "rate" as const, rateBps: 1000 };
+const fixedCoupon = { id: "coupon-fixed-3000", name: "3천원 할인 쿠폰", kind: "fixed" as const, amountKrw: 3000, minimumOrderAmountKrw: 0, validFrom: null, validTo: null };
+const rateCoupon = { id: "coupon-rate-10", name: "10% 할인 쿠폰", kind: "rate" as const, rateBps: 1000, minimumOrderAmountKrw: 0, validFrom: null, validTo: null };
 const order = {
   id: "order-saved-123",
   userId: "a",
@@ -24,7 +24,7 @@ const order = {
   shippingKrw: 0,
   shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 10000, qualificationBasis: "subtotal_before_discount" },
   totalKrw: 9000,
-  coupon: fixedCoupon,
+  coupon: { ...fixedCoupon, qualificationBasis: "subtotal_before_discount" },
   items: [{ productId: "apple", name: "주문 당시 사과", unitPriceKrw: 6000, quantity: 2 }],
 } satisfies Order;
 
@@ -50,7 +50,10 @@ function makeDiscountedState(): PurchaseState {
   return {
     ...state,
     user: users[1],
-    coupons: [fixedCoupon, rateCoupon],
+    coupons: [
+      { coupon: fixedCoupon, applicable: true },
+      { coupon: rateCoupon, applicable: true },
+    ],
     cart: {
       ...state.cart,
       discountKrw: 3000,
@@ -248,6 +251,67 @@ describe("주문 확인 페이지", () => {
     const summary = screen.getByRole("complementary", { name: "주문 금액 요약" });
     expect(within(summary).getByText("-3,000원")).toBeInTheDocument();
     expect(within(summary).getAllByText("13,800원")).toHaveLength(2);
+  });
+
+  it("미선택 쿠폰도 최소 주문금액과 부족액을 안내하고 선택을 막는다", async () => {
+    const state = makeState();
+    const minimumCoupon = { ...fixedCoupon, minimumOrderAmountKrw: 30000 };
+    const context = setContext({
+      state: {
+        ...state,
+        coupons: [
+          {
+            coupon: minimumCoupon,
+            applicable: false,
+            unavailableReason: "최소 주문금액을 채워 주세요.",
+            missingAmountKrw: 16200,
+          },
+          { coupon: rateCoupon, applicable: true },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    render(<CheckoutPage />);
+
+    const fixed = screen.getByRole("radio", { name: "3천원 할인 쿠폰, 3,000원 할인" });
+    expect(fixed).toBeDisabled();
+    expect(fixed).toHaveAttribute("aria-describedby", "coupon-coupon-fixed-3000-minimum coupon-coupon-fixed-3000-reason");
+    expect(screen.getByText("할인 전 상품 금액 30,000원 이상")).toBeInTheDocument();
+    expect(screen.getByText("최소 주문금액을 채워 주세요. 16,200원 더 담아주세요.")).toBeInTheDocument();
+    await user.click(fixed);
+    expect(context.setCoupon).not.toHaveBeenCalled();
+    expect(screen.getByRole("radio", { name: "쿠폰 사용 안 함" })).toBeChecked();
+    expect(screen.getByRole("button", { name: "모의 주문하기" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("기간 밖 쿠폰의 한국시간 조건과 사유를 표시하고 기존 선택을 유지한다", () => {
+    const state = makeState();
+    const timedCoupon = {
+      ...fixedCoupon,
+      validFrom: "2026-09-14T15:30:00.000Z",
+      validTo: "2026-09-28T15:30:00.000Z",
+    };
+    setContext({
+      state: {
+        ...state,
+        coupons: [{ coupon: timedCoupon, applicable: false, unavailableReason: "사용 기간이 지난 쿠폰입니다." }],
+        cart: {
+          ...state.cart,
+          selectedCoupon: { coupon: timedCoupon, applicable: false, unavailableReason: "사용 기간이 지난 쿠폰입니다." },
+        },
+      },
+    });
+    render(<CheckoutPage />);
+
+    const timed = screen.getByRole("radio", { name: "3천원 할인 쿠폰, 3,000원 할인" });
+    expect(timed).toBeChecked();
+    expect(timed).toBeDisabled();
+    expect(timed).toHaveAttribute("aria-describedby", "coupon-coupon-fixed-3000-validity coupon-coupon-fixed-3000-reason");
+    expect(screen.getByText("사용 기간 2026. 09. 15. 00:30 ~ 2026. 09. 29. 00:30")).toBeInTheDocument();
+    expect(screen.getByText("사용 기간이 지난 쿠폰입니다.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "모의 주문하기" })).not.toHaveAttribute("aria-disabled", "true");
+    const summary = screen.getByRole("complementary", { name: "주문 금액 요약" });
+    expect(within(summary).getByText("16,800원")).toBeInTheDocument();
   });
 
   it("빈 장바구니에서는 주문할 수 없다", () => {

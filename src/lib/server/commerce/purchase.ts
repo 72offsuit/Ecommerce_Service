@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { CartSummary } from "../../commerce/types.ts";
 import { getCart, removeCartItem, saveCartItem } from "./cart.ts";
-import { getSelectedCoupon } from "./coupons.ts";
+import { getCouponOption, getSelectedCoupon } from "./coupons.ts";
 import { CommerceError } from "./errors.ts";
 import type { Coupon, Order } from "./models.ts";
 import { saveOrder } from "./orders.ts";
@@ -23,7 +23,7 @@ function calculateDiscount(subtotalKrw: number, coupon: Coupon | null): number {
   );
 }
 
-export function getCartSummary(db: DatabaseSync, userId: string): CartSummary {
+export function getCartSummary(db: DatabaseSync, userId: string, now = new Date()): CartSummary {
   assertUser(db, userId);
   const items = getCart(db, userId).map(({ productId, quantity }) => {
     const product = assertProduct(db, productId);
@@ -39,7 +39,8 @@ export function getCartSummary(db: DatabaseSync, userId: string): CartSummary {
   });
   const subtotalKrw = items.reduce((total, item) => assertAmount(total + item.lineTotalKrw), 0);
   const coupon = getSelectedCoupon(db, userId);
-  const discountKrw = calculateDiscount(subtotalKrw, coupon);
+  const selectedCoupon = coupon ? getCouponOption(coupon, subtotalKrw, items.length > 0, now) : null;
+  const discountKrw = selectedCoupon?.applicable ? calculateDiscount(subtotalKrw, coupon) : 0;
   const shippingPolicy = getShippingPolicy();
   const { shippingKrw, freeShippingRemainingKrw } = calculateShipping(
     subtotalKrw,
@@ -55,15 +56,7 @@ export function getCartSummary(db: DatabaseSync, userId: string): CartSummary {
     shippingPolicy,
     freeShippingRemainingKrw,
     totalKrw,
-    selectedCoupon: coupon
-      ? {
-          coupon,
-          applicable: items.length > 0,
-          ...(items.length === 0
-            ? { unavailableReason: "상품을 담으면 쿠폰 할인이 적용됩니다." }
-            : {}),
-        }
-      : null,
+    selectedCoupon,
   };
 }
 
@@ -118,7 +111,8 @@ export function removeFromCart(
 
 export function checkout(db: DatabaseSync, userId: string): Order {
   return withImmediateTransaction(db, () => {
-    const cart = getCartSummary(db, userId);
+    const now = new Date();
+    const cart = getCartSummary(db, userId, now);
     if (cart.items.length === 0) {
       throw new CommerceError("장바구니에 상품을 담아 주세요.");
     }
@@ -136,7 +130,7 @@ export function checkout(db: DatabaseSync, userId: string): Order {
       items: cart.items.map(({ productId, name, unitPriceKrw, quantity }) => ({
         productId, name, unitPriceKrw, quantity,
       })),
-    });
+    }, now);
     db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(userId);
     db.prepare("DELETE FROM cart_coupons WHERE user_id = ?").run(userId);
     return order;

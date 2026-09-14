@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Coupon, PurchaseActionResult, PurchaseActions, PurchaseState } from "@/lib/commerce/types";
+import type { CouponOption, PurchaseActionResult, PurchaseActions, PurchaseState } from "@/lib/commerce/types";
 import StorefrontProvider, { useStorefront } from "./StorefrontProvider";
 
 const navigation = vi.hoisted(() => ({
@@ -16,8 +16,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 const users = [{ id: "a", name: "사용자 A" }, { id: "b", name: "사용자 B" }];
-const coupons: Coupon[] = [
-  { id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000 },
+const coupons: CouponOption[] = [
+  {
+    coupon: {
+      id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000,
+      minimumOrderAmountKrw: 0, validFrom: null, validTo: null,
+    },
+    applicable: true,
+  },
 ];
 
 function stateWith(quantity = 2, user = users[0]): PurchaseState {
@@ -45,7 +51,7 @@ function stateWithCoupon(): PurchaseState {
       ...state.cart,
       discountKrw: 3000,
       totalKrw: state.cart.totalKrw - 3000,
-      selectedCoupon: { coupon: coupons[0], applicable: true },
+      selectedCoupon: coupons[0],
     },
   };
 }

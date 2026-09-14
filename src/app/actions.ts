@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import type { DatabaseSync } from "node:sqlite";
 import type { PurchaseActionResult, PurchaseState, TestUser } from "@/lib/commerce/types";
-import { listCouponsForUser, setCartCoupon } from "@/lib/server/commerce/coupons";
+import { getCouponOption, listCouponsForUser, setCartCoupon } from "@/lib/server/commerce/coupons";
 import { CommerceError } from "@/lib/server/commerce/errors";
 import {
   addToCart,
@@ -21,7 +21,12 @@ function getPurchaseState(
   user: TestUser,
   cart = getCartSummary(db, user.id),
 ): PurchaseState {
-  return { user, coupons: listCouponsForUser(db, user.id), cart };
+  return {
+    user,
+    coupons: listCouponsForUser(db, user.id).map((coupon) =>
+      getCouponOption(coupon, cart.subtotalKrw, cart.items.length > 0)),
+    cart,
+  };
 }
 
 function actionFailure(error: unknown): PurchaseActionResult {

@@ -23,9 +23,28 @@ export type CartItem = {
   quantity: number;
 };
 
-export type Coupon =
-  | { id: string; name: string; kind: "fixed"; amountKrw: number }
-  | { id: string; name: string; kind: "rate"; rateBps: number };
+export type Coupon = {
+  id: string;
+  name: string;
+  minimumOrderAmountKrw: number;
+  validFrom: string | null;
+  validTo: string | null;
+} & (
+  | { kind: "fixed"; amountKrw: number }
+  | { kind: "rate"; rateBps: number }
+);
+
+export type OrderCoupon = {
+  id: string;
+  name: string;
+  minimumOrderAmountKrw: number | null;
+  validFrom: string | null;
+  validTo: string | null;
+  qualificationBasis: ShippingPolicy["qualificationBasis"] | null;
+} & (
+  | { kind: "fixed"; amountKrw: number }
+  | { kind: "rate"; rateBps: number }
+);
 
 export type OrderItem = {
   productId: string;
@@ -51,8 +70,9 @@ export type NewOrder = {
   items: OrderItem[];
 };
 
-type OrderDetails = Omit<NewOrder, "subtotalKrw" | "discountKrw" | "shippingKrw" | "shippingPolicy"> & {
+type OrderDetails = Omit<NewOrder, "subtotalKrw" | "discountKrw" | "shippingKrw" | "shippingPolicy" | "coupon"> & {
   shippingPolicy: ShippingPolicy | null;
+  coupon: OrderCoupon | null;
   id: string;
   createdAt: string;
 };

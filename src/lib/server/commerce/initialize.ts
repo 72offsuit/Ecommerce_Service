@@ -26,6 +26,44 @@ export function initializeDatabase(db: DatabaseSync): void {
         CHECK (shipping_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})`);
     }
 
+    const couponColumnNames = new Set(
+      (db.prepare("PRAGMA table_info(coupons)").all() as { name: string }[])
+        .map(({ name }) => name),
+    );
+    const minimumOrderAmountAdded = !couponColumnNames.has("minimum_order_amount_krw");
+    if (minimumOrderAmountAdded) {
+      db.exec(`ALTER TABLE coupons ADD COLUMN minimum_order_amount_krw INTEGER NOT NULL DEFAULT 0
+        CHECK (minimum_order_amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})`);
+      const t2Coupon = seedCoupons.find(({ id }) => id === "fixed-3000")!;
+      db.prepare("UPDATE coupons SET minimum_order_amount_krw = ? WHERE id = ?")
+        .run(t2Coupon.minimumOrderAmountKrw, t2Coupon.id);
+    }
+    if (!couponColumnNames.has("valid_from")) {
+      db.exec("ALTER TABLE coupons ADD COLUMN valid_from TEXT");
+    }
+    if (!couponColumnNames.has("valid_to")) {
+      db.exec("ALTER TABLE coupons ADD COLUMN valid_to TEXT");
+    }
+
+    const orderCouponColumnNames = new Set(
+      (db.prepare("PRAGMA table_info(order_coupon_snapshots)").all() as { name: string }[])
+        .map(({ name }) => name),
+    );
+    if (!orderCouponColumnNames.has("minimum_order_amount_krw")) {
+      db.exec(`ALTER TABLE order_coupon_snapshots ADD COLUMN minimum_order_amount_krw INTEGER
+        CHECK (minimum_order_amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER})`);
+    }
+    if (!orderCouponColumnNames.has("valid_from")) {
+      db.exec("ALTER TABLE order_coupon_snapshots ADD COLUMN valid_from TEXT");
+    }
+    if (!orderCouponColumnNames.has("valid_to")) {
+      db.exec("ALTER TABLE order_coupon_snapshots ADD COLUMN valid_to TEXT");
+    }
+    if (!orderCouponColumnNames.has("qualification_basis")) {
+      db.exec(`ALTER TABLE order_coupon_snapshots ADD COLUMN qualification_basis TEXT
+        CHECK (qualification_basis IS NULL OR qualification_basis = 'subtotal_before_discount')`);
+    }
+
     const productColumnNames = new Set(
       (db.prepare("PRAGMA table_info(products)").all() as { name: string }[])
         .map(({ name }) => name),
@@ -102,17 +140,24 @@ export function initializeDatabase(db: DatabaseSync): void {
     }
 
     const insertCoupon = db.prepare(`
-      INSERT INTO coupons (id, name, kind, amount_krw, rate_bps)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO coupons (
+        id, name, kind, amount_krw, rate_bps,
+        minimum_order_amount_krw, valid_from, valid_to
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (id) DO NOTHING
     `);
+    const seededAt = new Date();
     for (const coupon of seedCoupons) {
+      const validityDays = "validityDays" in coupon ? coupon.validityDays : null;
       insertCoupon.run(
         coupon.id,
         coupon.name,
         coupon.kind,
         coupon.kind === "fixed" ? coupon.amountKrw : null,
         coupon.kind === "rate" ? coupon.rateBps : null,
+        coupon.minimumOrderAmountKrw,
+        validityDays === null ? null : seededAt.toISOString(),
+        validityDays === null ? null : new Date(seededAt.getTime() + validityDays * 86400000).toISOString(),
       );
     }
 

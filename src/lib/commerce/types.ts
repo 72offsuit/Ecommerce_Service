@@ -15,11 +15,14 @@ export type CartSummaryItem = {
   activeStatus: boolean;
 };
 
-export type SelectedCoupon = {
+export type CouponOption = {
   coupon: Coupon;
   applicable: boolean;
   unavailableReason?: string;
+  missingAmountKrw?: number;
 };
+
+export type SelectedCoupon = CouponOption;
 
 export type CartSummary = {
   items: CartSummaryItem[];
@@ -34,7 +37,7 @@ export type CartSummary = {
 
 export type PurchaseState = {
   user: TestUser;
-  coupons: Coupon[];
+  coupons: CouponOption[];
   cart: CartSummary;
 };
 

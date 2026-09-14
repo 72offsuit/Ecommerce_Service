@@ -16,6 +16,7 @@ import { assertUser } from "./validation";
 
 const userA = "test-user-1";
 const userB = "test-user-2";
+const userC = "test-user-3";
 const appleId = "dummyjson-16";
 const chickenId = "dummyjson-19";
 
@@ -119,7 +120,8 @@ describe("서버 구매 규칙", () => {
     expect(getSelectedCoupon(db, userA)).toBeNull();
   });
 
-  it("정액 쿠폰은 상품 금액까지만 할인하고 선택과 해제를 사용자별로 저장한다", () => {
+  it("조건 없는 정액 쿠폰은 상품 금액까지만 할인하고 선택과 해제를 사용자별로 저장한다", () => {
+    db.prepare("UPDATE coupons SET minimum_order_amount_krw = 0 WHERE id = 'fixed-3000'").run();
     setCartCoupon(db, userB, "fixed-3000");
     expect(getCartSummary(db, userB)).toMatchObject({
       subtotalKrw: 0,
@@ -141,6 +143,84 @@ describe("서버 구매 규칙", () => {
     expect(getSelectedCoupon(db, userA)).toBeNull();
     setCartCoupon(db, userB, null);
     expect(getCartSummary(db, userB)).toMatchObject({ selectedCoupon: null, totalKrw: 4500 });
+  });
+
+  it("T2 최소금액 경계에서 할인 적용을 바꾸고 미달 주문에는 쿠폰을 기록하지 않는다", () => {
+    db.prepare("UPDATE products SET price_krw = 29999 WHERE id = ?").run(appleId);
+    addToCart(db, userB, appleId, 1);
+    setCartCoupon(db, userB, "fixed-3000");
+    expect(getCartSummary(db, userB)).toMatchObject({
+      subtotalKrw: 29999, discountKrw: 0,
+      selectedCoupon: { applicable: false, missingAmountKrw: 1 },
+    });
+
+    db.prepare("UPDATE products SET price_krw = 30000 WHERE id = ?").run(appleId);
+    expect(getCartSummary(db, userB)).toMatchObject({
+      subtotalKrw: 30000, discountKrw: 3000, totalKrw: 30000,
+      selectedCoupon: { applicable: true },
+    });
+
+    db.prepare("UPDATE products SET price_krw = 29999 WHERE id = ?").run(appleId);
+    expect(checkout(db, userB)).toMatchObject({
+      subtotalKrw: 29999, discountKrw: 0, shippingKrw: 3000,
+      totalKrw: 32999, coupon: null,
+    });
+  });
+
+  it("무료배송은 쿠폰 할인 전 상품 합계로 판정하고 할인 뒤 다시 부과하지 않는다", () => {
+    db.prepare("UPDATE products SET price_krw = 40000 WHERE id = ?").run(appleId);
+    addToCart(db, userB, appleId, 1);
+    setCartCoupon(db, userB, "fixed-3000");
+    expect(getCartSummary(db, userB)).toMatchObject({
+      subtotalKrw: 40000, discountKrw: 3000, shippingKrw: 0, totalKrw: 37000,
+    });
+    expect(checkout(db, userB)).toMatchObject({
+      subtotalKrw: 40000, discountKrw: 3000, shippingKrw: 0, totalKrw: 37000,
+      coupon: { minimumOrderAmountKrw: 30000, qualificationBasis: "subtotal_before_discount" },
+    });
+  });
+
+  it("T3 유효기간이 지나면 선택을 거부하고 기존 선택도 할인하지 않는다", () => {
+    addToCart(db, userC, appleId, 13);
+    setCartCoupon(db, userC, "fixed-7000");
+    expect(getCartSummary(db, userC)).toMatchObject({
+      subtotalKrw: 50700, discountKrw: 7000, shippingKrw: 0, totalKrw: 43700,
+    });
+
+    db.prepare("UPDATE coupons SET valid_from = ?, valid_to = ? WHERE id = 'fixed-7000'")
+      .run(
+        new Date(Date.now() - 2 * 86400000).toISOString(),
+        new Date(Date.now() - 86400000).toISOString(),
+      );
+    expect(() => setCartCoupon(db, userC, "fixed-7000"))
+      .toThrow("사용 기간이 지난 쿠폰입니다.");
+    expect(getCartSummary(db, userC)).toMatchObject({
+      discountKrw: 0,
+      selectedCoupon: { applicable: false, unavailableReason: "사용 기간이 지난 쿠폰입니다." },
+    });
+    expect(checkout(db, userC)).toMatchObject({
+      subtotalKrw: 50700, discountKrw: 0, totalKrw: 50700, coupon: null,
+    });
+  });
+
+  it("T3 주문은 적용 당시 14일 기간과 최소금액을 스냅샷에 보존한다", () => {
+    addToCart(db, userC, appleId, 13);
+    const coupon = listCouponsForUser(db, userC).find(({ id }) => id === "fixed-7000")!;
+    setCartCoupon(db, userC, coupon.id);
+    const order = checkout(db, userC);
+    expect(order).toMatchObject({
+      discountKrw: 7000,
+      coupon: {
+        id: coupon.id,
+        minimumOrderAmountKrw: 50000,
+        validFrom: coupon.validFrom,
+        validTo: coupon.validTo,
+        qualificationBasis: "subtotal_before_discount",
+      },
+    });
+    db.prepare("UPDATE coupons SET minimum_order_amount_krw = 0, valid_from = NULL, valid_to = NULL WHERE id = ?")
+      .run(coupon.id);
+    expect(getOrder(db, userC, order.id)?.coupon).toEqual(order.coupon);
   });
 
   it("정률 쿠폰은 basis point로 계산하고 1원 미만을 버리며 장바구니 변경 후 다시 계산한다", () => {
@@ -249,24 +329,28 @@ describe("서버 구매 규칙", () => {
   });
 
   it("할인된 주문 스냅샷을 저장하고 선택만 정리한 뒤 같은 쿠폰을 다시 사용한다", () => {
-    addToCart(db, userB, appleId, 2);
+    addToCart(db, userB, appleId, 8);
     setCartCoupon(db, userB, "fixed-3000");
     const first = checkout(db, userB);
 
     expect(first).toMatchObject({
-      subtotalKrw: 7800,
+      subtotalKrw: 31200,
       discountKrw: 3000,
       shippingKrw: 3000,
-      totalKrw: 7800,
-      coupon: { id: "fixed-3000", kind: "fixed", amountKrw: 3000 },
+      totalKrw: 31200,
+      coupon: {
+        id: "fixed-3000", kind: "fixed", amountKrw: 3000,
+        minimumOrderAmountKrw: 30000,
+        qualificationBasis: "subtotal_before_discount",
+      },
     });
     expect(getCart(db, userB)).toEqual([]);
     expect(getSelectedCoupon(db, userB)).toBeNull();
     expect(listCouponsForUser(db, userB)).toHaveLength(2);
 
-    addToCart(db, userB, appleId, 1);
+    addToCart(db, userB, appleId, 8);
     setCartCoupon(db, userB, "fixed-3000");
-    expect(checkout(db, userB)).toMatchObject({ discountKrw: 3000, totalKrw: 3900 });
+    expect(checkout(db, userB)).toMatchObject({ discountKrw: 3000, totalKrw: 31200 });
     expect(listOrders(db, userB)).toHaveLength(2);
   });
 

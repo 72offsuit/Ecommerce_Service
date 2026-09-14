@@ -31,6 +31,11 @@ export const schema = `
     kind TEXT NOT NULL CHECK (kind IN ('fixed', 'rate')),
     amount_krw INTEGER CHECK (amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
     rate_bps INTEGER CHECK (rate_bps BETWEEN 1 AND 10000),
+    minimum_order_amount_krw INTEGER NOT NULL DEFAULT 0
+      CHECK (minimum_order_amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    valid_from TEXT,
+    valid_to TEXT,
+    CHECK (valid_from IS NULL OR valid_to IS NULL OR valid_from < valid_to),
     CHECK (
       (kind = 'fixed' AND amount_krw IS NOT NULL AND rate_bps IS NULL)
       OR (kind = 'rate' AND amount_krw IS NULL AND rate_bps IS NOT NULL)
@@ -86,6 +91,10 @@ export const schema = `
     rate_bps INTEGER CHECK (rate_bps BETWEEN 1 AND 10000),
     subtotal_krw INTEGER NOT NULL CHECK (subtotal_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
     discount_krw INTEGER NOT NULL CHECK (discount_krw BETWEEN 1 AND ${Number.MAX_SAFE_INTEGER}),
+    minimum_order_amount_krw INTEGER CHECK (minimum_order_amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    valid_from TEXT,
+    valid_to TEXT,
+    qualification_basis TEXT CHECK (qualification_basis IS NULL OR qualification_basis = 'subtotal_before_discount'),
     CHECK (
       (kind = 'fixed' AND amount_krw IS NOT NULL AND rate_bps IS NULL)
       OR (kind = 'rate' AND amount_krw IS NULL AND rate_bps IS NOT NULL)

@@ -58,7 +58,7 @@ describe("구매 서버 액션 연결", () => {
     const selection = await selectUserAction("test-user-2");
     expect(selection).toMatchObject({
       ok: true,
-      state: { user: { id: "test-user-2" }, coupons: [{ id: "fixed-3000" }, { id: "rate-10" }], cart: { items: [] } },
+      state: { user: { id: "test-user-2" }, coupons: [{ coupon: { id: "fixed-3000" } }, { coupon: { id: "rate-10" } }], cart: { items: [] } },
     });
     if (selection.ok) {
       expect(Object.getPrototypeOf(selection.state.user)).toBe(Object.prototype);
@@ -100,30 +100,30 @@ describe("구매 서버 액션 연결", () => {
 
   it("보유 쿠폰을 선택·해제하고 주문 후에도 다시 사용한다", async () => {
     await selectUserAction("test-user-2");
-    await addItemAction("dummyjson-16");
+    await addItemAction("dummyjson-16", 8);
 
     expect(await setCouponAction("fixed-3000")).toMatchObject({
       ok: true,
       state: {
         cart: {
-          subtotalKrw: 3900,
+          subtotalKrw: 31200,
           discountKrw: 3000,
-          totalKrw: 3900,
+          totalKrw: 31200,
           selectedCoupon: { coupon: { id: "fixed-3000" }, applicable: true },
         },
       },
     });
     expect(await setCouponAction(null)).toMatchObject({
-      ok: true, state: { cart: { discountKrw: 0, totalKrw: 6900, selectedCoupon: null } },
+      ok: true, state: { cart: { discountKrw: 0, totalKrw: 34200, selectedCoupon: null } },
     });
     expect(await setCouponAction("rate-10")).toMatchObject({
-      ok: true, state: { cart: { discountKrw: 390, totalKrw: 6510 } },
+      ok: true, state: { cart: { discountKrw: 3120, totalKrw: 31080 } },
     });
 
     expect(await checkoutAction()).toMatchObject({
       ok: true,
-      state: { coupons: [{ id: "fixed-3000" }, { id: "rate-10" }], cart: { selectedCoupon: null } },
-      order: { totalKrw: 6510 },
+      state: { coupons: [{ coupon: { id: "fixed-3000" } }, { coupon: { id: "rate-10" } }], cart: { selectedCoupon: null } },
+      order: { totalKrw: 31080 },
     });
     await addItemAction("dummyjson-16");
     expect(await setCouponAction("rate-10")).toMatchObject({
