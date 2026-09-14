@@ -47,6 +47,9 @@ export default function OrderComplete({ order }: { order: Order }) {
             <div><dt>상품 금액</dt><dd>{order.subtotalKrw === null ? "알 수 없음" : formatWon(order.subtotalKrw)}</dd></div>
             <div><dt>쿠폰 할인</dt><dd>{order.discountKrw === null ? "알 수 없음" : order.discountKrw > 0 ? `-${formatWon(order.discountKrw)}` : formatWon(0)}</dd></div>
             <div><dt>배송비</dt><dd>{order.shippingKrw === null ? "알 수 없음" : <>{formatWon(order.shippingKrw)} {order.shippingKrw === 0 ? <span className={styles.muted}>(무료)</span> : null}</>}</dd></div>
+            <div><dt>주문 당시 배송 정책</dt><dd>{order.shippingPolicy
+              ? `할인 전 상품 금액 ${formatWon(order.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송 · 기본 배송비 ${formatWon(order.shippingPolicy.feeKrw)}`
+              : "알 수 없음"}</dd></div>
             <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(order.totalKrw)}</dd></div>
           </dl>
           <StoreLink href="/" variant="primary" locked={interactionLocked}>계속 쇼핑하기</StoreLink>

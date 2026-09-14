@@ -52,8 +52,8 @@ describe("스토어 페이지 조회", () => {
         items: [{ productId: appleId, quantity: 2, lineTotalKrw: 7800 }],
         subtotalKrw: 7800,
         discountKrw: 0,
-        shippingKrw: 0,
-        totalKrw: 7800,
+        shippingKrw: 3000,
+        totalKrw: 10800,
         selectedCoupon: null,
       },
     });
@@ -75,7 +75,7 @@ describe("스토어 페이지 조회", () => {
       cart: {
         subtotalKrw: 7800,
         discountKrw: 3000,
-        totalKrw: 4800,
+        totalKrw: 7800,
         selectedCoupon: { coupon: { id: "fixed-3000" }, applicable: true },
       },
     });
@@ -90,10 +90,10 @@ describe("스토어 페이지 조회", () => {
 
     expect(getStorefrontData().initialState.user.id).toBe(userA);
     expect(getStorefrontData("old-user").initialState).toMatchObject({
-      user: { id: userA }, cart: { totalKrw: 3900 },
+      user: { id: userA }, cart: { totalKrw: 6900 },
     });
     expect(getStorefrontData(userB).initialState).toMatchObject({
-      user: { id: userB }, cart: { totalKrw: 15800 },
+      user: { id: userB }, cart: { totalKrw: 18800 },
     });
   });
 
@@ -150,7 +150,7 @@ describe("스토어 페이지 조회", () => {
     expect(getProducts()).toHaveLength(40);
     expect(getStorefrontData(userB).initialState).toMatchObject({
       user: { id: userB, name: "변경된 사용자" },
-      cart: { items: [{ productId: chickenId, quantity: 3 }], totalKrw: 23700 },
+      cart: { items: [{ productId: chickenId, quantity: 3 }], totalKrw: 26700 },
     });
     expect(getOrderForUser(userA, order.id)).toEqual(order);
     expect(getOrderForUser(userA, order.id)?.items[0]).toMatchObject({
@@ -178,8 +178,8 @@ describe("스토어 페이지 조회", () => {
     expect(getOrderForUser(userB, order.id)).toMatchObject({
       subtotalKrw: 7800,
       discountKrw: 3000,
-      shippingKrw: 0,
-      totalKrw: 4800,
+      shippingKrw: 3000,
+      totalKrw: 7800,
       coupon: { id: "fixed-3000", name: "3,000원 할인 쿠폰", amountKrw: 3000 },
     });
   });

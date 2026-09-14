@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PurchaseProduct } from "@/lib/commerce/types";
 import HomeHero from "./HomeHero";
 
-const storefront = vi.hoisted(() => ({ interactionLocked: false }));
+const storefront = vi.hoisted(() => ({
+  interactionLocked: false,
+  state: { cart: { shippingPolicy: { freeShippingThresholdKrw: 40000 } } },
+}));
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
 const products: PurchaseProduct[] = [

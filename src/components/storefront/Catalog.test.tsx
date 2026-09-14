@@ -5,7 +5,11 @@ import type { PurchaseProduct } from "@/lib/commerce/types";
 import ProductDetail from "./ProductDetail";
 import ProductListing from "./ProductListing";
 
-const storefront = vi.hoisted(() => ({ interactionLocked: false, addItem: vi.fn() }));
+const storefront = vi.hoisted(() => ({
+  interactionLocked: false,
+  addItem: vi.fn(),
+  state: { cart: { shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 40000 } } },
+}));
 
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
 
@@ -114,7 +118,7 @@ describe("ProductDetail", () => {
     render(<ProductDetail product={products[0]} />);
     expect(screen.getByRole("heading", { level: 1, name: products[0].name })).toBeInTheDocument();
     expect(screen.getByText("6,900원")).toBeInTheDocument();
-    expect(screen.getByText("0원")).toBeInTheDocument();
+    expect(screen.getByText("할인 전 상품 금액 40,000원 이상 무료배송 · 미만 3,000원")).toBeInTheDocument();
     expect(screen.getByText("모의 주문으로 진행되며 실제 결제는 발생하지 않습니다.")).toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "현재 위치" })).getByRole("link", { name: "전체 상품" })).toHaveAttribute("href", "/");
   });

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { formatWon } from "@/lib/commerce/format";
 import { StoreLink } from "./Controls";
 import { useStorefront } from "./StorefrontProvider";
 import UserMenu from "./UserMenu";
@@ -19,7 +20,7 @@ export default function StoreShell({ children }: { children: ReactNode }) {
         <div className={styles.announcement}>
           <div className={`${styles.container} ${styles.announcementContent}`}>
             <p><strong>오늘의 장보기</strong> 필요한 상품을 골라 간편하게 주문해 보세요.</p>
-            <span>배송비 0원 · 모의 주문</span>
+            <span>{formatWon(state.cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송 · 모의 주문</span>
           </div>
         </div>
         <div className={`${styles.container} ${styles.headerRow}`}>

@@ -70,6 +70,13 @@ export const schema = `
     PRIMARY KEY (order_id, product_id)
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS order_shipping_snapshots (
+    order_id TEXT PRIMARY KEY REFERENCES orders(id),
+    fee_krw INTEGER NOT NULL CHECK (fee_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    free_shipping_threshold_krw INTEGER NOT NULL CHECK (free_shipping_threshold_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    qualification_basis TEXT NOT NULL CHECK (qualification_basis = 'subtotal_before_discount')
+  ) STRICT;
+
   CREATE TABLE IF NOT EXISTS order_coupon_snapshots (
     order_id TEXT PRIMARY KEY REFERENCES orders(id),
     coupon_id TEXT NOT NULL,

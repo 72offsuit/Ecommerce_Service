@@ -56,7 +56,7 @@ async function waitForAnimations(locator: Locator) {
 test.beforeEach(async ({ page }, testInfo) => {
   const db = openDatabase(testInfo.config.metadata.databasePath);
   try {
-    db.exec("DELETE FROM order_coupon_snapshots; DELETE FROM order_items; DELETE FROM orders; DELETE FROM cart_coupons; DELETE FROM cart_items;");
+    db.exec("DELETE FROM order_shipping_snapshots; DELETE FROM order_coupon_snapshots; DELETE FROM order_items; DELETE FROM orders; DELETE FROM cart_coupons; DELETE FROM cart_items;");
   } finally {
     db.close();
   }
@@ -90,7 +90,11 @@ test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역�
   await expect(apple.getByLabel("2개", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "닭고기 삭제" }).click();
   await expect(page.getByRole("article", { name: "닭고기 장바구니" })).toHaveCount(0);
-  await expect(page.getByRole("complementary", { name: "장바구니 금액 요약" }).getByText("7,800원", { exact: true })).toHaveCount(2);
+  const cartSummary = page.getByRole("complementary", { name: "장바구니 금액 요약" });
+  await expect(cartSummary.getByText("7,800원", { exact: true })).toHaveCount(1);
+  await expect(cartSummary.getByText("3,000원", { exact: true })).toBeVisible();
+  await expect(cartSummary.getByText("10,800원", { exact: true })).toBeVisible();
+  await expect(cartSummary.getByText("무료배송까지 32,200원 더 담아 주세요.")).toBeVisible();
   await page.getByRole("link", { name: "주문 확인하기" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
   await expect(page.getByRole("heading", { name: "주문 확인", exact: true })).toBeVisible();
@@ -109,7 +113,9 @@ test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역�
     const orders = listOrders(db, userA);
     expect(orders).toHaveLength(1);
     expect(orders[0]).toMatchObject({
-      totalKrw: 7800,
+      shippingKrw: 3000,
+      shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 40000, qualificationBasis: "subtotal_before_discount" },
+      totalKrw: 10800,
       items: [{ productId: "dummyjson-16", name: "사과", unitPriceKrw: 3900, quantity: 2 }],
     });
     orderId = orders[0].id;
@@ -163,6 +169,48 @@ test("사용자별 장바구니와 선택을 페이지 이동·새로고침·뒤
   await page.reload();
   await expect(userMenu).toHaveAccessibleName("테스트 사용자 변경, 현재 테스트 사용자 A");
   await expect(page.getByRole("article", { name: "사과 장바구니" })).toBeVisible();
+});
+
+test("무료배송 경계를 넘은 뒤 쿠폰을 적용해도 배송비 0원과 당시 정책을 저장한다", async ({ page }, testInfo) => {
+  const db = openDatabase(testInfo.config.metadata.databasePath);
+  try {
+    db.prepare("INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)")
+      .run(userB, "dummyjson-16", 10);
+  } finally {
+    db.close();
+  }
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /테스트 사용자 변경/ }).click();
+  await page.getByRole("menuitemradio", { name: "테스트 사용자 B", exact: true }).click();
+  await page.goto("/cart");
+  const cartSummary = page.getByRole("complementary", { name: "장바구니 금액 요약" });
+  await expect(cartSummary.getByText("무료배송까지 1,000원 더 담아 주세요.")).toBeVisible();
+  await expect(cartSummary.getByText("3,000원", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "사과 수량 늘리기" }).click();
+  await expect(cartSummary.getByText("무료배송 조건을 충족했습니다.")).toBeVisible();
+  await expect(cartSummary.getByText("(무료)")).toBeVisible();
+  await page.getByRole("link", { name: "주문 확인하기" }).click();
+  await page.getByRole("radio", { name: "3,000원 할인 쿠폰, 3,000원 할인" }).click();
+  const checkoutSummary = page.getByRole("complementary", { name: "주문 금액 요약" });
+  await expect(checkoutSummary.getByText("39,900원", { exact: true })).toBeVisible();
+  await expect(checkoutSummary.getByText("(무료)")).toBeVisible();
+  await page.getByRole("button", { name: "모의 주문하기" }).click();
+  await expect(page.getByRole("heading", { name: "주문이 완료되었습니다" })).toBeVisible();
+
+  const savedDb = openDatabase(testInfo.config.metadata.databasePath);
+  try {
+    expect(listOrders(savedDb, userB)[0]).toMatchObject({
+      subtotalKrw: 42900,
+      discountKrw: 3000,
+      shippingKrw: 0,
+      totalKrw: 39900,
+      shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 40000, qualificationBasis: "subtotal_before_discount" },
+    });
+  } finally {
+    savedDb.close();
+  }
 });
 
 for (const viewport of stabilityViewports) {
@@ -225,7 +273,7 @@ test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 �
   await fixedCoupon.click();
   const checkoutSummary = page.getByRole("complementary", { name: "주문 금액 요약" });
   await expect(checkoutSummary.getByText("-3,000원", { exact: true })).toBeVisible();
-  await expect(checkoutSummary.getByText("900원", { exact: true })).toBeVisible();
+  await expect(checkoutSummary.getByText("3,900원", { exact: true }).last()).toBeVisible();
   await page.reload();
   await expect(fixedCoupon).toBeChecked();
   await page.getByRole("button", { name: "모의 주문하기" }).click();
@@ -233,14 +281,15 @@ test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 �
   const fixedReceipt = page.getByRole("complementary", { name: "완료된 주문 정보" });
   await expect(fixedReceipt.getByText("3,000원 할인 쿠폰", { exact: true })).toBeVisible();
   await expect(fixedReceipt.getByText("-3,000원", { exact: true })).toBeVisible();
-  await expect(fixedReceipt.getByText("900원", { exact: true })).toBeVisible();
+  await expect(fixedReceipt.getByText("3,900원", { exact: true }).last()).toBeVisible();
 
   let db = openDatabase(testInfo.config.metadata.databasePath);
   try {
     expect(listOrders(db, userB)[0]).toMatchObject({
       subtotalKrw: 3900,
       discountKrw: 3000,
-      totalKrw: 900,
+      shippingKrw: 3000,
+      totalKrw: 3900,
       coupon: { id: "fixed-3000" },
     });
   } finally {
@@ -257,19 +306,20 @@ test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 �
 
   const rateSummary = page.getByRole("complementary", { name: "주문 금액 요약" });
   await expect(rateSummary.getByText("-390원", { exact: true })).toBeVisible();
-  await expect(rateSummary.getByText("3,510원", { exact: true })).toBeVisible();
+  await expect(rateSummary.getByText("6,510원", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "모의 주문하기" }).click();
   const rateReceipt = page.getByRole("complementary", { name: "완료된 주문 정보" });
   await expect(rateReceipt.getByText("10% 할인 쿠폰", { exact: true })).toBeVisible();
   await expect(rateReceipt.getByText("-390원", { exact: true })).toBeVisible();
-  await expect(rateReceipt.getByText("3,510원", { exact: true })).toBeVisible();
+  await expect(rateReceipt.getByText("6,510원", { exact: true })).toBeVisible();
 
   db = openDatabase(testInfo.config.metadata.databasePath);
   try {
     expect(listOrders(db, userC)[0]).toMatchObject({
       subtotalKrw: 3900,
       discountKrw: 390,
-      totalKrw: 3510,
+      shippingKrw: 3000,
+      totalKrw: 6510,
       coupon: { id: "rate-10" },
     });
   } finally {
@@ -367,7 +417,7 @@ test("히어로에서 오늘의 추천을 찾아 담으면 기존 단가로 장�
     await page.getByRole("link", { name: "장바구니 1개", exact: true }).click();
     await expect(page).toHaveURL(/\/cart$/);
     await expect(page.getByRole("article", { name: `${product.name} 장바구니` })).toBeVisible();
-    await expect(page.getByRole("complementary", { name: "장바구니 금액 요약" }).getByText(price, { exact: true })).toHaveCount(2);
+    await expect(page.getByRole("complementary", { name: "장바구니 금액 요약" }).getByText(price, { exact: true })).toHaveCount(1);
     expect(getCart(db, userA)).toMatchObject([{ productId: product.id, quantity: 1 }]);
   } finally {
     db.close();

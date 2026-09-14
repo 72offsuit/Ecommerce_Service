@@ -28,8 +28,10 @@ function stateWith(quantity = 2, user = users[0]): PurchaseState {
       items: quantity ? [{ productId: "apple", name: "국내산 사과", unitPriceKrw: 6900, quantity, lineTotalKrw: 6900 * quantity, activeStatus: true }] : [],
       subtotalKrw: 6900 * quantity,
       discountKrw: 0,
-      shippingKrw: 0,
-      totalKrw: 6900 * quantity,
+      shippingKrw: quantity === 0 || 6900 * quantity >= 40000 ? 0 : 3000,
+      shippingPolicy: { feeKrw: 3000, freeShippingThresholdKrw: 40000, qualificationBasis: "subtotal_before_discount" },
+      freeShippingRemainingKrw: Math.max(0, 40000 - 6900 * quantity),
+      totalKrw: 6900 * quantity + (quantity === 0 || 6900 * quantity >= 40000 ? 0 : 3000),
       selectedCoupon: null,
     },
   };

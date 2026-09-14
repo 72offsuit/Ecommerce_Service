@@ -12,7 +12,7 @@ import useLocalAction from "./useLocalAction";
 import styles from "./catalog.module.css";
 
 export default function ProductDetail({ product }: { product: PurchaseProduct }) {
-  const { interactionLocked, addItem } = useStorefront();
+  const { state, interactionLocked, addItem } = useStorefront();
   const { isPending, runAction } = useLocalAction(interactionLocked);
   const [quantity, setQuantity] = useState(MIN_ITEM_QUANTITY);
 
@@ -38,7 +38,7 @@ export default function ProductDetail({ product }: { product: PurchaseProduct })
             <p className={styles.detailPrice}>{formatWon(product.priceKrw)}</p>
           </header>
           <dl className={styles.productFacts}>
-            <div><dt>배송비</dt><dd>0원</dd></div>
+            <div><dt>배송비</dt><dd>할인 전 상품 금액 {formatWon(state.cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송 · 미만 {formatWon(state.cart.shippingPolicy.feeKrw)}</dd></div>
             <div><dt>주문 안내</dt><dd>모의 주문으로 진행되며 실제 결제는 발생하지 않습니다.</dd></div>
           </dl>
           <div className={styles.purchasePanel}>
