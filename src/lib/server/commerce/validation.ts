@@ -1,11 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { getProductById, listUsers } from "./catalog.ts";
+import { getProductById } from "./catalog.ts";
+import { getCustomerById } from "./customers.ts";
 import { CommerceError } from "./errors.ts";
-import type { Product, TestUser } from "./models.ts";
+import type { Product, Customer } from "./models.ts";
 import { MAX_ITEM_QUANTITY, MIN_ITEM_QUANTITY } from "./quantity.ts";
 
-export function assertUser(db: DatabaseSync, userId: string): TestUser {
-  const user = listUsers(db).find(({ id }) => id === userId);
+export function assertUser(db: DatabaseSync, userId: string): Customer {
+  const user = getCustomerById(db, userId);
   if (!user) {
     throw new CommerceError("테스트 사용자를 다시 선택해 주세요.");
   }

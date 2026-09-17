@@ -19,8 +19,6 @@ export type Customer = {
   signupDate: string | null;
 };
 
-export type TestUser = Pick<Customer, "id" | "name">;
-
 export type CartItem = {
   userId: string;
   productId: string;

@@ -12,7 +12,9 @@ import {
   setCouponAction,
   setQuantityAction,
 } from "./actions";
-import { getStorefrontData } from "@/lib/server/commerce/storefront";
+import { createCustomer } from "@/lib/server/commerce/customers";
+import { getCustomerLifecycle } from "@/lib/server/commerce/customer-lifecycle";
+import { getOrderForUser, getStorefrontData } from "@/lib/server/commerce/storefront";
 import { listOrders } from "@/lib/server/commerce/orders";
 import { withCommerceDatabase } from "@/lib/server/commerce/runtime";
 import { SELECTED_USER_COOKIE } from "@/lib/server/commerce/selection";
@@ -48,6 +50,7 @@ describe("구매 서버 액션 연결", () => {
     expect(first.initialState.coupons).toEqual([]);
     for (const user of [...first.users, first.initialState.user]) {
       expect(Object.getPrototypeOf(user)).toBe(Object.prototype);
+      expect(Object.keys(user).sort()).toEqual(["id", "name"]);
     }
     expect(getStorefrontData("unknown-cookie").initialState.user.id).toBe("test-user-1");
 
@@ -62,6 +65,7 @@ describe("구매 서버 액션 연결", () => {
     });
     if (selection.ok) {
       expect(Object.getPrototypeOf(selection.state.user)).toBe(Object.prototype);
+      expect(Object.keys(selection.state.user).sort()).toEqual(["id", "name"]);
     }
     expect(cookieStore.set).toHaveBeenCalledWith(SELECTED_USER_COOKIE, "test-user-2", {
       httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30,
@@ -71,6 +75,35 @@ describe("구매 서버 액션 연결", () => {
     expect(await selectUserAction("test-user-1")).toMatchObject({
       ok: true, state: { cart: { totalKrw: 6900 } },
     });
+  });
+
+  it("사용자 전환 없이 추가 고객의 식별자로 반복 구매하고 이력을 집계한다", async () => {
+    const customer = withCommerceDatabase((db) => createCustomer(db, {
+      id: "user-4",
+      name: "추가 고객",
+      signupDate: "2026-09-01T00:00:00+09:00",
+    }));
+    selectedUser = customer.id;
+
+    for (let count = 1; count <= 2; count += 1) {
+      const added = await addItemAction("dummyjson-16");
+      expect(added).toMatchObject({ ok: true, state: { cart: { totalKrw: 6900 } } });
+      if (!added.ok) throw new Error("장바구니에 담지 못했습니다.");
+      expect(added.state.user).toEqual({ id: customer.id, name: customer.name });
+      const result = await checkoutAction();
+      if (!result.ok || !result.order) throw new Error("주문 결과가 없습니다.");
+      expect(getOrderForUser(customer.id, result.order.id)).toMatchObject(result.order);
+      expect(getOrderForUser("test-user-1", result.order.id)).toBeNull();
+      expect(withCommerceDatabase((db) => getCustomerLifecycle(db, customer.id)))
+        .toMatchObject({ customerId: customer.customerId, signupDate: customer.signupDate, orderCount: count });
+    }
+
+    const lifecycle = withCommerceDatabase((db) => getCustomerLifecycle(db, customer.id));
+    expect(lifecycle.firstPurchaseAt).not.toBeNull();
+    expect(lifecycle.firstRepurchaseAt).not.toBeNull();
+    expect(lifecycle.lastPurchaseAt).toBe(lifecycle.firstRepurchaseAt);
+    expect(cookieStore.set).not.toHaveBeenCalled();
+    expect(withCommerceDatabase((db) => listOrders(db, "test-user-1"))).toEqual([]);
   });
 
   it("상세 페이지에서 선택한 수량을 합산하고 초과 담기를 거부한다", async () => {
