@@ -1,7 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { calculateUnitCost } from "./product-economics.ts";
+import { initializeCustomers } from "./customer-migration.ts";
 import { schema } from "./schema.ts";
-import { seedCoupons, seedProducts, seedUserCoupons, seedUsers } from "./seed-data.ts";
+import { seedCoupons, seedProducts, seedUserCoupons } from "./seed-data.ts";
 
 export function initializeDatabase(db: DatabaseSync): void {
   db.exec("BEGIN");
@@ -88,13 +89,7 @@ export function initializeDatabase(db: DatabaseSync): void {
         )`);
     }
 
-    const insertUser = db.prepare(`
-      INSERT INTO users (id, name) VALUES (?, ?)
-      ON CONFLICT (id) DO NOTHING
-    `);
-    for (const user of seedUsers) {
-      insertUser.run(user.id, user.name);
-    }
+    initializeCustomers(db);
 
     const insertProduct = db.prepare(`
       INSERT INTO products (

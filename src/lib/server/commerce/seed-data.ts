@@ -1,5 +1,6 @@
 import type { ProductCategory } from "../../commerce/product-category.ts";
-import type { Product, TestUser } from "./models.ts";
+import type { Product } from "./models.ts";
+import type { NewCustomer } from "./customers.ts";
 
 type SeedProduct = Omit<Product, "category" | "unitCostKrw"> & {
   category: ProductCategory;
@@ -73,10 +74,10 @@ export const seedProducts: readonly SeedProduct[] = [
   product(43, "home-decoration/decoration-swing", "인테리어 그네 장식", 25900, "household", false),
 ];
 
-export const seedUsers: readonly TestUser[] = [
-  { id: "test-user-1", name: "테스트 사용자 A" },
-  { id: "test-user-2", name: "테스트 사용자 B" },
-  { id: "test-user-3", name: "테스트 사용자 C" },
+export const seedUsers: readonly NewCustomer[] = [
+  { id: "test-user-1", name: "테스트 사용자 A", signupDate: "2026-01-01T00:00:00.000+09:00" },
+  { id: "test-user-2", name: "테스트 사용자 B", signupDate: "2026-02-01T00:00:00.000+09:00" },
+  { id: "test-user-3", name: "테스트 사용자 C", signupDate: "2026-03-01T00:00:00.000+09:00" },
 ];
 
 export const seedCoupons = [

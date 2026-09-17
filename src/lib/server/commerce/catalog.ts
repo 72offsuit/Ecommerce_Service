@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Product, TestUser } from "./models.ts";
+import { listCustomers } from "./customers.ts";
 
 const productColumns = `
   id, name, price_krw AS priceKrw, image_url AS imageUrl,
@@ -35,6 +36,5 @@ export function getProductById(db: DatabaseSync, productId: string): Product | n
 }
 
 export function listUsers(db: DatabaseSync): TestUser[] {
-  const users = db.prepare("SELECT id, name FROM users ORDER BY id").all() as TestUser[];
-  return users.map(({ id, name }) => ({ id, name }));
+  return listCustomers(db).map(({ id, name }) => ({ id, name }));
 }
