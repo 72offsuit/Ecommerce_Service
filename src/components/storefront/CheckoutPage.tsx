@@ -7,6 +7,16 @@ import { useStorefront } from "./StorefrontProvider";
 import useLocalAction from "./useLocalAction";
 import styles from "./flow.module.css";
 
+const couponDateFormatter = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 export default function CheckoutPage() {
   const { state, interactionLocked, setCoupon, placeOrder } = useStorefront();
   const { isPending, activeActionKey, runAction } = useLocalAction(interactionLocked);
@@ -70,12 +80,22 @@ export default function CheckoutPage() {
                       />
                       <span className={styles.couponOptionText}>쿠폰 사용 안 함</span>
                     </label>
-                    {coupons.map((coupon) => {
+                    {coupons.map(({ coupon, applicable, unavailableReason, missingAmountKrw }) => {
                       const benefit = coupon.kind === "fixed" ? `${formatWon(coupon.amountKrw)} 할인` : `${coupon.rateBps / 100}% 할인`;
                       const selected = cart.selectedCoupon?.coupon.id === coupon.id;
-                      const unavailableReason = selected && !cart.selectedCoupon?.applicable
-                        ? cart.selectedCoupon?.unavailableReason
-                        : undefined;
+                      const hasValidity = coupon.validFrom !== null || coupon.validTo !== null;
+                      const validity = coupon.validFrom && coupon.validTo
+                        ? `사용 기간 ${couponDateFormatter.format(new Date(coupon.validFrom))} ~ ${couponDateFormatter.format(new Date(coupon.validTo))}`
+                        : coupon.validFrom
+                          ? `사용 기간 ${couponDateFormatter.format(new Date(coupon.validFrom))}부터`
+                          : coupon.validTo
+                            ? `사용 기간 ${couponDateFormatter.format(new Date(coupon.validTo))}까지`
+                            : undefined;
+                      const describedBy = [
+                        coupon.minimumOrderAmountKrw > 0 ? `coupon-${coupon.id}-minimum` : null,
+                        hasValidity ? `coupon-${coupon.id}-validity` : null,
+                        unavailableReason ? `coupon-${coupon.id}-reason` : null,
+                      ].filter(Boolean).join(" ") || undefined;
 
                       return (
                         <label key={coupon.id} className={styles.couponOption} aria-busy={isPending && activeActionKey === `coupon:${coupon.id}` || undefined}>
@@ -83,17 +103,24 @@ export default function CheckoutPage() {
                             type="radio"
                             name="coupon"
                             checked={selected}
+                            disabled={!applicable}
                             aria-disabled={interactionLocked || undefined}
                             aria-label={`${coupon.name}, ${benefit}`}
-                            aria-describedby={unavailableReason ? `coupon-${coupon.id}-reason` : undefined}
+                            aria-describedby={describedBy}
                             onClick={interactionLocked ? (event) => event.preventDefault() : undefined}
                             onChange={() => runAction(() => setCoupon(coupon.id), `coupon:${coupon.id}`)}
                           />
                           <span className={styles.couponOptionText}>
                             <span>{coupon.name}</span>
                             <span className={styles.muted}>{benefit}</span>
+                            {coupon.minimumOrderAmountKrw > 0 ? (
+                              <span id={`coupon-${coupon.id}-minimum`} className={styles.muted}>할인 전 상품 금액 {formatWon(coupon.minimumOrderAmountKrw)} 이상</span>
+                            ) : null}
+                            {validity ? <span id={`coupon-${coupon.id}-validity`} className={styles.muted}>{validity}</span> : null}
                             {unavailableReason ? (
-                              <span id={`coupon-${coupon.id}-reason`} className={styles.couponUnavailable}>{unavailableReason}</span>
+                              <span id={`coupon-${coupon.id}-reason`} className={styles.couponUnavailable}>
+                                {unavailableReason}{missingAmountKrw ? ` ${formatWon(missingAmountKrw)} 더 담아주세요.` : ""}
+                              </span>
                             ) : null}
                           </span>
                         </label>

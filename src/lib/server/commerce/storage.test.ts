@@ -107,10 +107,19 @@ describe("커머스 데이터 저장", () => {
     expect(getCart(db, userA)).toEqual([]);
     expect(listCouponsForUser(db, userA)).toEqual([]);
     expect(listCouponsForUser(db, userB)).toEqual([
-      { id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000 },
-      { id: "rate-10", name: "10% 할인 쿠폰", kind: "rate", rateBps: 1000 },
+      {
+        id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000,
+        minimumOrderAmountKrw: 30000, validFrom: null, validTo: null,
+      },
+      {
+        id: "rate-10", name: "10% 할인 쿠폰", kind: "rate", rateBps: 1000,
+        minimumOrderAmountKrw: 0, validFrom: null, validTo: null,
+      },
     ]);
-    expect(listCouponsForUser(db, "test-user-3")).toHaveLength(2);
+    const t3 = listCouponsForUser(db, "test-user-3").find(({ id }) => id === "fixed-7000")!;
+    expect(t3).toMatchObject({ amountKrw: 7000, minimumOrderAmountKrw: 50000 });
+    expect(Date.parse(t3.validTo!) - Date.parse(t3.validFrom!)).toBe(14 * 86400000);
+    expect(listCouponsForUser(db, "test-user-3")).toHaveLength(3);
   });
 
   it("상품 카테고리와 원가 및 판매상태 제약을 강제하고 0원 마진을 구분한다", () => {
@@ -152,6 +161,7 @@ describe("커머스 데이터 저장", () => {
     expect(getOrder(db, userA, order.id)).toEqual(order);
     expect(getSelectedCoupon(db, userB)).toEqual({
       id: "fixed-3000", name: "변경된 쿠폰", kind: "fixed", amountKrw: 2500,
+      minimumOrderAmountKrw: 30000, validFrom: null, validTo: null,
     });
   });
 
@@ -306,6 +316,64 @@ describe("커머스 데이터 저장", () => {
     expect(getOrder(db, userA, order.id)).toEqual(order);
     expect(listCouponsForUser(db, userA)).toEqual([]);
     expect(listCouponsForUser(db, userB)).toHaveLength(2);
+    expect(listCouponsForUser(db, "test-user-3")).toHaveLength(3);
+  });
+
+  it("구형 쿠폰 스키마를 확장하고 기존 주문 조건의 결손을 보존한다", () => {
+    const coupon = listCouponsForUser(db, userB)[0];
+    const order = saveOrder(db, {
+      ...orderInput(userB),
+      subtotalKrw: 31200,
+      discountKrw: 3000,
+      totalKrw: 28200,
+      coupon,
+      items: [{ productId: appleId, name: "사과", unitPriceKrw: 3900, quantity: 8 }],
+    });
+    db.exec(`
+      CREATE TABLE old_order_coupon_snapshots (
+        order_id TEXT PRIMARY KEY REFERENCES orders(id),
+        coupon_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        amount_krw INTEGER,
+        rate_bps INTEGER,
+        subtotal_krw INTEGER NOT NULL,
+        discount_krw INTEGER NOT NULL
+      ) STRICT;
+      INSERT INTO old_order_coupon_snapshots
+      SELECT order_id, coupon_id, name, kind, amount_krw, rate_bps, subtotal_krw, discount_krw
+      FROM order_coupon_snapshots;
+      DROP TABLE order_coupon_snapshots;
+      ALTER TABLE old_order_coupon_snapshots RENAME TO order_coupon_snapshots;
+      CREATE TABLE old_coupons (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        amount_krw INTEGER,
+        rate_bps INTEGER
+      ) STRICT;
+      INSERT INTO old_coupons
+      SELECT id, name, kind, amount_krw, rate_bps FROM coupons WHERE id != 'fixed-7000';
+      DROP TABLE cart_coupons;
+      DROP TABLE user_coupons;
+      DROP TABLE coupons;
+      ALTER TABLE old_coupons RENAME TO coupons;
+    `);
+
+    initializeDatabase(db);
+    initializeDatabase(db);
+
+    expect(listCouponsForUser(db, userB).find(({ id }) => id === "fixed-3000"))
+      .toMatchObject({ minimumOrderAmountKrw: 30000, validFrom: null, validTo: null });
+    expect(getOrder(db, userB, order.id)?.coupon).toMatchObject({
+      id: "fixed-3000",
+      minimumOrderAmountKrw: null,
+      validFrom: null,
+      validTo: null,
+      qualificationBasis: null,
+    });
+    expect(listCouponsForUser(db, "test-user-3").find(({ id }) => id === "fixed-7000"))
+      .toMatchObject({ minimumOrderAmountKrw: 50000 });
   });
 
   it("장바구니 쿠폰은 사용자 보유 관계를 DB 제약으로도 강제한다", () => {

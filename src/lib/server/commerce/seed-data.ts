@@ -1,5 +1,5 @@
 import type { ProductCategory } from "../../commerce/product-category.ts";
-import type { Coupon, Product, TestUser } from "./models.ts";
+import type { Product, TestUser } from "./models.ts";
 
 type SeedProduct = Omit<Product, "category" | "unitCostKrw"> & {
   category: ProductCategory;
@@ -79,14 +79,16 @@ export const seedUsers: readonly TestUser[] = [
   { id: "test-user-3", name: "테스트 사용자 C" },
 ];
 
-export const seedCoupons: readonly Coupon[] = [
-  { id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000 },
-  { id: "rate-10", name: "10% 할인 쿠폰", kind: "rate", rateBps: 1000 },
-];
+export const seedCoupons = [
+  { id: "fixed-3000", name: "3,000원 할인 쿠폰", kind: "fixed", amountKrw: 3000, minimumOrderAmountKrw: 30000 },
+  { id: "fixed-7000", name: "7,000원 할인 쿠폰", kind: "fixed", amountKrw: 7000, minimumOrderAmountKrw: 50000, validityDays: 14 },
+  { id: "rate-10", name: "10% 할인 쿠폰", kind: "rate", rateBps: 1000, minimumOrderAmountKrw: 0 },
+] as const;
 
 export const seedUserCoupons = [
   { userId: "test-user-2", couponId: "fixed-3000" },
   { userId: "test-user-2", couponId: "rate-10" },
   { userId: "test-user-3", couponId: "fixed-3000" },
+  { userId: "test-user-3", couponId: "fixed-7000" },
   { userId: "test-user-3", couponId: "rate-10" },
 ] as const;

@@ -62,20 +62,20 @@ describe("스토어 페이지 조회", () => {
 
   it("사용자 보유 쿠폰과 선택에 따른 서버 계산 결과를 반환한다", () => {
     withCommerceDatabase((db) => {
-      addToCart(db, userB, appleId, 2);
+      addToCart(db, userB, appleId, 8);
       setCartCoupon(db, userB, "fixed-3000");
     });
 
     expect(getStorefrontData(userB).initialState).toMatchObject({
       user: { id: userB },
       coupons: [
-        { id: "fixed-3000", kind: "fixed", amountKrw: 3000 },
-        { id: "rate-10", kind: "rate", rateBps: 1000 },
+        { coupon: { id: "fixed-3000", kind: "fixed", amountKrw: 3000 }, applicable: true },
+        { coupon: { id: "rate-10", kind: "rate", rateBps: 1000 }, applicable: true },
       ],
       cart: {
-        subtotalKrw: 7800,
+        subtotalKrw: 31200,
         discountKrw: 3000,
-        totalKrw: 7800,
+        totalKrw: 31200,
         selectedCoupon: { coupon: { id: "fixed-3000" }, applicable: true },
       },
     });
@@ -165,7 +165,7 @@ describe("스토어 페이지 조회", () => {
 
   it("주문 완료 조회는 현재 쿠폰 마스터가 아닌 주문 스냅샷을 반환한다", () => {
     const order = withCommerceDatabase((db) => {
-      addToCart(db, userB, appleId, 2);
+      addToCart(db, userB, appleId, 8);
       setCartCoupon(db, userB, "fixed-3000");
       return checkout(db, userB);
     });
@@ -176,11 +176,11 @@ describe("스토어 페이지 조회", () => {
 
     expect(getOrderForUser(userB, order.id)).toEqual(order);
     expect(getOrderForUser(userB, order.id)).toMatchObject({
-      subtotalKrw: 7800,
+      subtotalKrw: 31200,
       discountKrw: 3000,
       shippingKrw: 3000,
-      totalKrw: 7800,
-      coupon: { id: "fixed-3000", name: "3,000원 할인 쿠폰", amountKrw: 3000 },
+      totalKrw: 31200,
+      coupon: { id: "fixed-3000", name: "3,000원 할인 쿠폰", amountKrw: 3000, minimumOrderAmountKrw: 30000 },
     });
   });
 });

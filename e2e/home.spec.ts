@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { openDatabase } from "../src/lib/server/commerce/database";
+import { initializeDatabase } from "../src/lib/server/commerce/initialize";
 import { getCart } from "../src/lib/server/commerce/cart";
 import { listOrders } from "../src/lib/server/commerce/orders";
 import { listProducts } from "../src/lib/server/commerce/catalog";
@@ -174,8 +175,11 @@ test("사용자별 장바구니와 선택을 페이지 이동·새로고침·뒤
 test("무료배송 경계를 넘은 뒤 쿠폰을 적용해도 배송비 0원과 당시 정책을 저장한다", async ({ page }, testInfo) => {
   const db = openDatabase(testInfo.config.metadata.databasePath);
   try {
-    db.prepare("INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)")
-      .run(userB, "dummyjson-16", 10);
+    initializeDatabase(db);
+    db.prepare(`
+      INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)
+      ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = excluded.quantity
+    `).run(userB, "dummyjson-16", 10);
   } finally {
     db.close();
   }
@@ -183,6 +187,8 @@ test("무료배송 경계를 넘은 뒤 쿠폰을 적용해도 배송비 0원과
   await page.goto("/");
   await page.getByRole("button", { name: /테스트 사용자 변경/ }).click();
   await page.getByRole("menuitemradio", { name: "테스트 사용자 B", exact: true }).click();
+  await expect(page.getByRole("button", { name: /테스트 사용자 변경/ }))
+    .toHaveAccessibleName("테스트 사용자 변경, 현재 테스트 사용자 B");
   await page.goto("/cart");
   const cartSummary = page.getByRole("complementary", { name: "장바구니 금액 요약" });
   await expect(cartSummary.getByText("무료배송까지 1,000원 더 담아 주세요.")).toBeVisible();
@@ -270,10 +276,19 @@ test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 �
   await page.getByRole("link", { name: "주문 확인하기" }).click();
 
   const fixedCoupon = page.getByRole("radio", { name: "3,000원 할인 쿠폰, 3,000원 할인" });
+  await expect(fixedCoupon).toBeDisabled();
+  await expect(page.getByText("할인 전 상품 금액 30,000원 이상")).toBeVisible();
+  await expect(page.getByText("최소 주문금액을 채워 주세요. 26,100원 더 담아주세요.")).toBeVisible();
+  await page.getByRole("link", { name: "장바구니 수정하기" }).click();
+  for (let quantity = 1; quantity < 8; quantity += 1) {
+    await page.getByRole("button", { name: "사과 수량 늘리기" }).click();
+  }
+  await page.getByRole("link", { name: "주문 확인하기" }).click();
+  await expect(fixedCoupon).toBeEnabled();
   await fixedCoupon.click();
   const checkoutSummary = page.getByRole("complementary", { name: "주문 금액 요약" });
   await expect(checkoutSummary.getByText("-3,000원", { exact: true })).toBeVisible();
-  await expect(checkoutSummary.getByText("3,900원", { exact: true }).last()).toBeVisible();
+  await expect(checkoutSummary.getByText("31,200원", { exact: true }).last()).toBeVisible();
   await page.reload();
   await expect(fixedCoupon).toBeChecked();
   await page.getByRole("button", { name: "모의 주문하기" }).click();
@@ -281,15 +296,15 @@ test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 �
   const fixedReceipt = page.getByRole("complementary", { name: "완료된 주문 정보" });
   await expect(fixedReceipt.getByText("3,000원 할인 쿠폰", { exact: true })).toBeVisible();
   await expect(fixedReceipt.getByText("-3,000원", { exact: true })).toBeVisible();
-  await expect(fixedReceipt.getByText("3,900원", { exact: true }).last()).toBeVisible();
+  await expect(fixedReceipt.getByText("31,200원", { exact: true }).last()).toBeVisible();
 
   let db = openDatabase(testInfo.config.metadata.databasePath);
   try {
     expect(listOrders(db, userB)[0]).toMatchObject({
-      subtotalKrw: 3900,
+      subtotalKrw: 31200,
       discountKrw: 3000,
       shippingKrw: 3000,
-      totalKrw: 3900,
+      totalKrw: 31200,
       coupon: { id: "fixed-3000" },
     });
   } finally {
@@ -324,6 +339,68 @@ test("사용자 B와 C가 정액·정률 쿠폰을 선택하고 주문 완료 �
     });
   } finally {
     db.close();
+  }
+});
+
+test("기간 중 선택한 쿠폰이 만료되면 선택 상태와 사유를 유지하고 할인을 제거한다", async ({ page }, testInfo) => {
+  const databasePath = testInfo.config.metadata.databasePath;
+  const setupDb = openDatabase(databasePath);
+  try {
+    initializeDatabase(setupDb);
+    setupDb.prepare(`
+      INSERT INTO cart_items (user_id, product_id, quantity) VALUES (?, ?, ?)
+      ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = excluded.quantity
+    `).run(userC, "dummyjson-16", 14);
+  } finally {
+    setupDb.close();
+  }
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /테스트 사용자 변경/ }).click();
+  await page.getByRole("menuitemradio", { name: "테스트 사용자 C", exact: true }).click();
+  await expect(page.getByRole("button", { name: /테스트 사용자 변경/ }))
+    .toHaveAccessibleName("테스트 사용자 변경, 현재 테스트 사용자 C");
+  await page.goto("/checkout");
+
+  const timedCoupon = page.getByRole("radio", { name: "7,000원 할인 쿠폰, 7,000원 할인" });
+  await expect(timedCoupon).toBeEnabled();
+  await timedCoupon.click();
+  const summary = page.getByRole("complementary", { name: "주문 금액 요약" });
+  await expect(summary.getByText("-7,000원", { exact: true })).toBeVisible();
+
+  const db = openDatabase(databasePath);
+  const originalValidity = db.prepare(
+    "SELECT valid_from AS validFrom, valid_to AS validTo FROM coupons WHERE id = ?",
+  ).get("fixed-7000") as { validFrom: string; validTo: string };
+  try {
+    db.prepare("UPDATE coupons SET valid_from = ?, valid_to = ? WHERE id = ?")
+      .run(
+        new Date(Date.now() - 2 * 86400000).toISOString(),
+        new Date(Date.now() - 86400000).toISOString(),
+        "fixed-7000",
+      );
+  } finally {
+    db.close();
+  }
+
+  try {
+    await page.reload();
+    await expect(timedCoupon).toBeChecked();
+    await expect(timedCoupon).toBeDisabled();
+    await expect(page.getByText("할인 전 상품 금액 50,000원 이상")).toBeVisible();
+    await expect(page.getByText(/^사용 기간 /)).toBeVisible();
+    await expect(page.getByText("사용 기간이 지난 쿠폰입니다.")).toBeVisible();
+    await expect(summary.getByText("0원", { exact: true })).toBeVisible();
+    await expect(summary.getByText("54,600원", { exact: true }).last()).toBeVisible();
+    await expect(page.getByRole("button", { name: "모의 주문하기" })).toBeEnabled();
+  } finally {
+    const restoreDb = openDatabase(databasePath);
+    try {
+      restoreDb.prepare("UPDATE coupons SET valid_from = ?, valid_to = ? WHERE id = ?")
+        .run(originalValidity.validFrom, originalValidity.validTo, "fixed-7000");
+    } finally {
+      restoreDb.close();
+    }
   }
 });
 

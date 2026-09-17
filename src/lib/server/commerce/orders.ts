@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { Coupon, NewOrder, Order, OrderItem, ShippingPolicy } from "./models.ts";
+import type { NewOrder, Order, OrderCoupon, OrderItem, ShippingPolicy } from "./models.ts";
 import { assertAmount } from "./validation.ts";
 
 type OrderRecord = Pick<Order, "id" | "userId" | "createdAt" | "totalKrw"> & {
@@ -21,6 +21,10 @@ type OrderCouponRecord = {
   kind: "fixed" | "rate";
   amountKrw: number | null;
   rateBps: number | null;
+  minimumOrderAmountKrw: number | null;
+  validFrom: string | null;
+  validTo: string | null;
+  qualificationBasis: ShippingPolicy["qualificationBasis"] | null;
 };
 
 const orderColumns = `id, user_id AS userId, created_at AS createdAt,
@@ -37,19 +41,31 @@ function getOrderItems(db: DatabaseSync, orderId: string): OrderItem[] {
 function getOrderCoupon(
   db: DatabaseSync,
   orderId: string,
-): Coupon | null {
+): OrderCoupon | null {
   const record = db.prepare(`
-    SELECT coupon_id AS id, name, kind, amount_krw AS amountKrw, rate_bps AS rateBps
+    SELECT coupon_id AS id, name, kind, amount_krw AS amountKrw, rate_bps AS rateBps,
+      minimum_order_amount_krw AS minimumOrderAmountKrw,
+      valid_from AS validFrom, valid_to AS validTo,
+      qualification_basis AS qualificationBasis
     FROM order_coupon_snapshots WHERE order_id = ?
   `).get(orderId) as OrderCouponRecord | undefined;
   if (!record) {
     return null;
   }
+  const conditions = {
+    id: record.id,
+    name: record.name,
+    minimumOrderAmountKrw: record.minimumOrderAmountKrw === null
+      ? null : assertAmount(record.minimumOrderAmountKrw),
+    validFrom: record.validFrom,
+    validTo: record.validTo,
+    qualificationBasis: record.qualificationBasis,
+  };
   if (record.kind === "fixed" && record.amountKrw !== null) {
-    return { id: record.id, name: record.name, kind: record.kind, amountKrw: record.amountKrw };
+    return { ...conditions, kind: record.kind, amountKrw: record.amountKrw };
   }
   if (record.kind === "rate" && record.rateBps !== null) {
-    return { id: record.id, name: record.name, kind: record.kind, rateBps: record.rateBps };
+    return { ...conditions, kind: record.kind, rateBps: record.rateBps };
   }
   throw new Error("주문 쿠폰 데이터가 올바르지 않습니다.");
 }
@@ -131,7 +147,7 @@ export function listOrders(db: DatabaseSync, userId: string): Order[] {
   return records.map((record) => hydrateOrder(db, record));
 }
 
-export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
+export function saveOrder(db: DatabaseSync, input: NewOrder, now = new Date()): Order {
   if (input.items.length === 0) {
     throw new Error("주문 항목이 필요합니다.");
   }
@@ -152,7 +168,7 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
   }
 
   const id = randomUUID();
-  const createdAt = new Date().toISOString();
+  const createdAt = now.toISOString();
   db.exec("SAVEPOINT save_order");
 
   try {
@@ -183,8 +199,10 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
     if (input.coupon && discountKrw > 0) {
       db.prepare(`
         INSERT INTO order_coupon_snapshots (
-          order_id, coupon_id, name, kind, amount_krw, rate_bps, subtotal_krw, discount_krw
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          order_id, coupon_id, name, kind, amount_krw, rate_bps,
+          subtotal_krw, discount_krw, minimum_order_amount_krw,
+          valid_from, valid_to, qualification_basis
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         input.coupon.id,
@@ -194,6 +212,10 @@ export function saveOrder(db: DatabaseSync, input: NewOrder): Order {
         input.coupon.kind === "rate" ? input.coupon.rateBps : null,
         subtotalKrw,
         discountKrw,
+        assertAmount(input.coupon.minimumOrderAmountKrw),
+        input.coupon.validFrom,
+        input.coupon.validTo,
+        input.shippingPolicy.qualificationBasis,
       );
     }
 
