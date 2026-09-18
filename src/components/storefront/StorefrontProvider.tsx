@@ -2,10 +2,10 @@
 
 import { createContext, useContext, useRef, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { PurchaseActions, PurchaseActionResult, PurchaseState, TestUser } from "@/lib/commerce/types";
+import type { PurchaseActions, PurchaseActionResult, PurchaseState, CustomerSummary } from "@/lib/commerce/types";
 
 type StorefrontContextValue = {
-  users: TestUser[];
+  users: CustomerSummary[];
   state: PurchaseState;
   interactionLocked: boolean;
   error?: string;
@@ -28,7 +28,7 @@ export function useStorefront() {
 
 type Props = {
   children: ReactNode;
-  users: TestUser[];
+  users: CustomerSummary[];
   initialState: PurchaseState;
   actions: PurchaseActions;
 };

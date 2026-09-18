@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import type { DatabaseSync } from "node:sqlite";
-import type { PurchaseActionResult, PurchaseState, TestUser } from "@/lib/commerce/types";
+import type { PurchaseActionResult, PurchaseState, CustomerSummary } from "@/lib/commerce/types";
 import { getCouponOption, listCouponsForUser, setCartCoupon } from "@/lib/server/commerce/coupons";
 import { CommerceError } from "@/lib/server/commerce/errors";
 import {
@@ -18,11 +18,11 @@ import { assertUser } from "@/lib/server/commerce/validation";
 
 function getPurchaseState(
   db: DatabaseSync,
-  user: TestUser,
+  user: CustomerSummary,
   cart = getCartSummary(db, user.id),
 ): PurchaseState {
   return {
-    user,
+    user: { id: user.id, name: user.name },
     coupons: listCouponsForUser(db, user.id).map((coupon) =>
       getCouponOption(coupon, cart.subtotalKrw, cart.items.length > 0)),
     cart,
@@ -39,7 +39,7 @@ function actionFailure(error: unknown): PurchaseActionResult {
 }
 
 async function runPurchaseAction(
-  run: (db: DatabaseSync, user: TestUser) => PurchaseActionResult,
+  run: (db: DatabaseSync, user: CustomerSummary) => PurchaseActionResult,
 ): Promise<PurchaseActionResult> {
   try {
     const cookieStore = await cookies();

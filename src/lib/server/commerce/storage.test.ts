@@ -9,7 +9,8 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PRODUCT_CATEGORIES } from "../../commerce/product-category";
 import { getCart, removeCartItem, saveCartItem } from "./cart";
-import { listActiveProducts, listProducts, listUsers } from "./catalog";
+import { listActiveProducts, listProducts } from "./catalog";
+import { listCustomers } from "./customers";
 import { getSelectedCoupon, listCouponsForUser, setCartCoupon } from "./coupons";
 import { openDatabase, resolveDatabasePath } from "./database";
 import { initializeDatabase } from "./initialize";
@@ -98,7 +99,7 @@ describe("커머스 데이터 저장", () => {
     expect(productColumns.find(({ name }) => name === "unit_cost_krw")?.notnull).toBe(1);
     expect(productColumns.find(({ name }) => name === "active_status")?.notnull).toBe(1);
     expect(productColumns.some(({ name }) => name === "gross_margin")).toBe(false);
-    expect(listUsers(db)).toEqual([
+    expect(listCustomers(db).map(({ id, name }) => ({ id, name }))).toEqual([
       { id: userA, name: "테스트 사용자 A" },
       { id: userB, name: "테스트 사용자 B" },
       { id: "test-user-3", name: "테스트 사용자 C" },
@@ -152,11 +153,11 @@ describe("커머스 데이터 저장", () => {
     initializeDatabase(db);
 
     expect(listProducts(db)).toHaveLength(41);
-    expect(listUsers(db)).toHaveLength(3);
+    expect(listCustomers(db)).toHaveLength(3);
     expect(listProducts(db).find(({ id }) => id === appleId)).toMatchObject({
       name: "변경된 사과", priceKrw: 4500,
     });
-    expect(listUsers(db).find(({ id }) => id === userA)?.name).toBe("변경된 사용자");
+    expect(listCustomers(db).find(({ id }) => id === userA)?.name).toBe("변경된 사용자");
     expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 3 }]);
     expect(getOrder(db, userA, order.id)).toEqual(order);
     expect(getSelectedCoupon(db, userB)).toEqual({
@@ -390,7 +391,7 @@ describe("커머스 데이터 저장", () => {
     initializeDatabase(db);
 
     expect(listProducts(db)).toHaveLength(41);
-    expect(listUsers(db)).toHaveLength(3);
+    expect(listCustomers(db)).toHaveLength(3);
     expect(listProducts(db).find(({ id }) => id === appleId)?.priceKrw).toBe(3900);
   });
 

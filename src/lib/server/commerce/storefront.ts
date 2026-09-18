@@ -1,5 +1,6 @@
-import type { PurchaseProduct, PurchaseState, TestUser } from "../../commerce/types";
-import { listActiveProducts, listUsers } from "./catalog";
+import type { PurchaseProduct, PurchaseState, CustomerSummary } from "../../commerce/types";
+import { listActiveProducts } from "./catalog";
+import { listCustomers } from "./customers";
 import { getCouponOption, listCouponsForUser } from "./coupons";
 import type { Order } from "./models";
 import { getOrder } from "./orders";
@@ -8,7 +9,7 @@ import { withCommerceDatabase } from "./runtime";
 import { getSelectedUser } from "./selection";
 
 export function getStorefrontData(selectedUserId?: string): {
-  users: TestUser[];
+  users: CustomerSummary[];
   initialState: PurchaseState;
 } {
   return withCommerceDatabase((db) => {
@@ -16,7 +17,7 @@ export function getStorefrontData(selectedUserId?: string): {
     const cart = getCartSummary(db, user.id);
 
     return {
-      users: listUsers(db).map(({ id, name }) => ({ id, name })),
+      users: listCustomers(db).map(({ id, name }) => ({ id, name })),
       initialState: {
         user: { id: user.id, name: user.name },
         coupons: listCouponsForUser(db, user.id).map((coupon) =>

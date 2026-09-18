@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCart } from "./cart";
+import { createCustomer } from "./customers";
 import { setCartCoupon } from "./coupons";
 import { listOrders } from "./orders";
 import { addToCart, checkout } from "./purchase";
@@ -44,7 +45,13 @@ describe("스토어 페이지 조회", () => {
     withCommerceDatabase((db) => addToCart(db, userA, appleId, 2));
     const data = getStorefrontData(userA);
 
-    expect(data.users).toHaveLength(3);
+    expect(data.users).toEqual(expect.arrayContaining([
+      { id: userA, name: "테스트 사용자 A" },
+      { id: userB, name: "테스트 사용자 B" },
+    ]));
+    for (const user of [...data.users, data.initialState.user]) {
+      expect(Object.keys(user).sort()).toEqual(["id", "name"]);
+    }
     expect(data.initialState).toMatchObject({
       user: { id: userA, name: "테스트 사용자 A" },
       coupons: [],
@@ -132,6 +139,29 @@ describe("스토어 페이지 조회", () => {
     expect(getOrderForUser(userB, order.id)).toBeNull();
     expect(getOrderForUser(userA, "missing-order")).toBeNull();
     expectPlainSerializable(getOrderForUser(userA, order.id));
+  });
+
+  it("추가 고객을 식별자로 조회하고 해당 고객의 장바구니와 주문만 반환한다", () => {
+    const { customer, order } = withCommerceDatabase((db) => {
+      const customer = createCustomer(db, {
+        id: "user-4",
+        name: "추가 고객",
+        signupDate: "2026-09-01T00:00:00+09:00",
+      });
+      addToCart(db, customer.id, appleId, 1);
+      const order = checkout(db, customer.id);
+      addToCart(db, customer.id, chickenId, 2);
+      return { customer, order };
+    });
+
+    const data = getStorefrontData(customer.id);
+    expect(data.users).toContainEqual({ id: customer.id, name: customer.name });
+    expect(data.initialState.user).toEqual({ id: customer.id, name: customer.name });
+    expect(data.initialState.cart.items).toMatchObject([{ productId: chickenId, quantity: 2 }]);
+    expect(getStorefrontData(userA).initialState.cart.items).toEqual([]);
+    expect(getOrderForUser(customer.id, order.id)).toEqual(order);
+    expect(getOrderForUser(userA, order.id)).toBeNull();
+    expectPlainSerializable(data);
   });
 
   it("조회 시 기존 데이터와 주문 당시 상품 이름 및 가격을 보존한다", () => {

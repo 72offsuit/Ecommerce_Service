@@ -1,6 +1,8 @@
-import type { Coupon, Order, Product, ShippingPolicy, TestUser } from "../server/commerce/models";
+import type { Coupon, Order, Product, ShippingPolicy, Customer } from "../server/commerce/models";
 
-export type { Coupon, TestUser };
+export type { Coupon };
+
+export type CustomerSummary = Pick<Customer, "id" | "name">;
 
 export type PurchaseProduct = Pick<Product, "id" | "name" | "priceKrw" | "imageUrl"> & {
   category: NonNullable<Product["category"]>;
@@ -36,7 +38,7 @@ export type CartSummary = {
 };
 
 export type PurchaseState = {
-  user: TestUser;
+  user: CustomerSummary;
   coupons: CouponOption[];
   cart: CartSummary;
 };

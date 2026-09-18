@@ -4,6 +4,9 @@ import { initializeDatabase } from "../src/lib/server/commerce/initialize";
 import { getCart } from "../src/lib/server/commerce/cart";
 import { listOrders } from "../src/lib/server/commerce/orders";
 import { listProducts } from "../src/lib/server/commerce/catalog";
+import { createCustomer } from "../src/lib/server/commerce/customers";
+import { getCustomerLifecycle } from "../src/lib/server/commerce/customer-lifecycle";
+import { SELECTED_USER_COOKIE } from "../src/lib/server/commerce/selection";
 
 const userA = "test-user-1";
 const userB = "test-user-2";
@@ -138,6 +141,62 @@ test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역�
   expect((await page.goto(`/orders/${orderId}`))?.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "요청하신 페이지를 찾을 수 없습니다" })).toBeVisible();
   await expect(page.getByText(orderId, { exact: true })).toHaveCount(0);
+});
+
+test("추가 고객이 사용자 전환 메뉴 없이 첫 구매와 재구매를 완료한다", async ({ page, context, baseURL }, testInfo) => {
+  const db = openDatabase(testInfo.config.metadata.databasePath);
+  const customer = createCustomer(db, {
+    id: "user-e2e-added",
+    name: "추가 고객",
+    signupDate: "2026-09-01T00:00:00+09:00",
+  });
+
+  try {
+    await context.addCookies([{
+      name: SELECTED_USER_COOKIE,
+      value: customer.id,
+      url: baseURL!,
+      httpOnly: true,
+      sameSite: "Lax",
+    }]);
+
+    for (let count = 1; count <= 2; count += 1) {
+      await page.goto("/");
+      const allProducts = page.getByRole("region", { name: "전체 상품", exact: true });
+      await allProducts.getByRole("button", { name: "사과 담기", exact: true }).click();
+      await page.getByRole("link", { name: "장바구니 1개", exact: true }).click();
+      await page.getByRole("link", { name: "주문 확인하기" }).click();
+      await page.getByRole("button", { name: "모의 주문하기" }).click();
+      await expect(page.getByRole("heading", { name: "주문이 완료되었습니다" })).toBeVisible();
+      const orders = listOrders(db, customer.id);
+      expect(orders).toHaveLength(count);
+      expect(getCustomerLifecycle(db, customer.id)).toMatchObject({
+        customerId: customer.customerId,
+        signupDate: customer.signupDate,
+        orderCount: count,
+      });
+      expect(listOrders(db, userA)).toEqual([]);
+    }
+
+    const lifecycle = getCustomerLifecycle(db, customer.id);
+    expect(lifecycle.firstPurchaseAt).not.toBeNull();
+    expect(lifecycle.firstRepurchaseAt).not.toBeNull();
+    expect(lifecycle.lastPurchaseAt).toBe(lifecycle.firstRepurchaseAt);
+    expect(getCart(db, customer.id)).toEqual([]);
+    const orderId = listOrders(db, customer.id)[0].id;
+    await context.clearCookies();
+    expect((await page.goto(`/orders/${orderId}`))?.status()).toBe(404);
+  } finally {
+    db.prepare("DELETE FROM order_shipping_snapshots WHERE order_id IN (SELECT id FROM orders WHERE user_id = ?)").run(customer.id);
+    db.prepare("DELETE FROM order_coupon_snapshots WHERE order_id IN (SELECT id FROM orders WHERE user_id = ?)").run(customer.id);
+    db.prepare("DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE user_id = ?)").run(customer.id);
+    db.prepare("DELETE FROM orders WHERE user_id = ?").run(customer.id);
+    db.prepare("DELETE FROM cart_coupons WHERE user_id = ?").run(customer.id);
+    db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(customer.id);
+    db.prepare("DELETE FROM user_coupons WHERE user_id = ?").run(customer.id);
+    db.prepare("DELETE FROM users WHERE id = ?").run(customer.id);
+    db.close();
+  }
 });
 
 test("사용자별 장바구니와 선택을 페이지 이동·새로고침·뒤로 가기에서 유지한다", async ({ page }) => {

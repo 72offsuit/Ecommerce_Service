@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { TestUser } from "@/lib/commerce/types";
+import type { CustomerSummary } from "@/lib/commerce/types";
 import useLocalAction from "./useLocalAction";
 import styles from "./UserMenu.module.css";
 
 type Props = {
-  users: TestUser[];
+  users: CustomerSummary[];
   activeUserId: string;
   interactionLocked: boolean;
   onSelect: (userId: string) => Promise<void>;

@@ -1,9 +1,17 @@
 import { MAX_ITEM_QUANTITY, MIN_ITEM_QUANTITY } from "./quantity.ts";
+import { CUSTOMER_ID_CHECK } from "./customer-id.ts";
 
 export const schema = `
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    customer_id TEXT NOT NULL CHECK (${CUSTOMER_ID_CHECK}),
+    signup_date TEXT
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS customer_id_sequence (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    last_value INTEGER NOT NULL CHECK (last_value BETWEEN 0 AND 99999999)
   ) STRICT;
 
   CREATE TABLE IF NOT EXISTS products (

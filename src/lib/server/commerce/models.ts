@@ -12,9 +12,11 @@ export type Product = {
   activeStatus: boolean;
 };
 
-export type TestUser = {
+export type Customer = {
   id: string;
   name: string;
+  customerId: string;
+  signupDate: string | null;
 };
 
 export type CartItem = {
