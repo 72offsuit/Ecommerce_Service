@@ -67,6 +67,36 @@ test.beforeEach(async ({ page }, testInfo) => {
   await page.route("https://cdn.dummyjson.com/**", (route) => route.abort());
 });
 
+test("CDN이 차단되어도 목록과 상세의 로컬 이미지가 표시된다", async ({ page }) => {
+  const cdnRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().startsWith("https://cdn.dummyjson.com/")) {
+      cdnRequests.push(request.url());
+    }
+  });
+
+  await page.goto("/");
+  const apple = page.getByRole("region", { name: "전체 상품", exact: true }).getByRole("article", { name: "사과" });
+  const image = apple.getByRole("img", { name: "사과" });
+  await expect(image).toHaveAttribute("src", /\/images\/product-placeholder\.svg$/);
+  await expect(image).toHaveJSProperty("naturalWidth", 400);
+  await apple.getByRole("link", { name: "사과 상세 보기" }).click();
+  await expect(page).toHaveURL(/\/products\/dummyjson-16$/);
+  await expect(page.getByRole("img", { name: "사과" })).toHaveJSProperty("naturalWidth", 400);
+  expect(cdnRequests).toEqual([]);
+});
+
+test("로컬 이미지 로딩에 실패해도 영역 크기와 상품 정보를 유지한다", async ({ page }) => {
+  await page.route("**/images/product-placeholder.svg", (route) => route.abort());
+  await page.goto("/products/dummyjson-16");
+  const fallback = page.getByText("상품 이미지를 불러올 수 없습니다.", { exact: true });
+  await expect(fallback).toBeVisible();
+  const box = await documentBox(fallback.locator(".."));
+  expect(box.width).toBeGreaterThan(0);
+  expect(box.height / box.width).toBeCloseTo(1.25, 1);
+  await expect(page.getByRole("heading", { name: "사과", exact: true })).toBeVisible();
+});
+
 test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역을 복원한다", async ({ page }, testInfo) => {
   expect((await page.goto("/"))?.status()).toBe(200);
   await expect(page).toHaveTitle("장보기");
@@ -78,7 +108,8 @@ test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역�
   await allProducts.getByRole("link", { name: "사과 상세 보기", exact: true }).click();
   await expect(page).toHaveURL(/\/products\/dummyjson-16$/);
   await expect(page.getByRole("heading", { name: "사과", exact: true })).toBeVisible();
-  await expect(page.getByText("상품 이미지를 불러올 수 없습니다.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("img", { name: "사과" })).toHaveAttribute("src", /\/images\/product-placeholder\.svg$/);
+  await expect(page.getByRole("img", { name: "사과" })).toHaveJSProperty("naturalWidth", 400);
   await page.getByRole("button", { name: "사과 수량 늘리기" }).click();
   await page.getByRole("button", { name: "사과 2개 담기" }).click();
   await expect(page.getByRole("link", { name: "장바구니 2개", exact: true })).toBeVisible();

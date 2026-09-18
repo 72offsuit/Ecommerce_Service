@@ -75,7 +75,7 @@ describe("커머스 데이터 저장", () => {
     );
     for (const product of products) {
       expect(product.id).toBe(`dummyjson-${product.sourceId}`);
-      expect(product.imageUrl).toMatch(/^https:\/\//);
+      expect(product.imageUrl).toBe("/images/product-placeholder.svg");
       expect(product.sourceUrl).toContain("dummyjson.com");
       expect(product.name).toMatch(/[가-힣]/);
       expect(product.category).not.toBeNull();
@@ -164,6 +164,21 @@ describe("커머스 데이터 저장", () => {
       id: "fixed-3000", name: "변경된 쿠폰", kind: "fixed", amountKrw: 2500,
       minimumOrderAmountKrw: 30000, validFrom: null, validTo: null,
     });
+  });
+
+  it("기존 DummyJSON CDN 이미지 참조만 로컬 이미지로 전환한다", () => {
+    db.prepare("UPDATE products SET image_url = ? WHERE id = ?")
+      .run("https://cdn.dummyjson.com/product-images/groceries/apple/thumbnail.webp", appleId);
+    db.prepare("UPDATE products SET image_url = ? WHERE id = ?")
+      .run("https://example.com/custom.webp", chickenId);
+
+    initializeDatabase(db);
+    initializeDatabase(db);
+
+    expect(listProducts(db).find(({ id }) => id === appleId)?.imageUrl)
+      .toBe("/images/product-placeholder.svg");
+    expect(listProducts(db).find(({ id }) => id === chickenId)?.imageUrl)
+      .toBe("https://example.com/custom.webp");
   });
 
   it("구형 orders 스키마를 멱등하게 확장하고 기존 주문의 결손 금액을 보존한다", () => {
