@@ -138,21 +138,6 @@
   border-radius: var(--ds-rounded-lg);
 }
 
-.recommendationBadge {
-  position: absolute;
-  top: var(--ds-spacing-base);
-  left: var(--ds-spacing-base);
-  z-index: 1;
-  padding: var(--ds-spacing-sm) var(--ds-spacing-md);
-  border-radius: var(--ds-rounded-full);
-  color: var(--ds-colors-primary);
-  background: color-mix(in srgb, var(--ds-colors-surface) 90%, transparent);
-  box-shadow: var(--ds-shadow-popover);
-  font-size: var(--ds-typography-caption-font-size);
-  font-weight: var(--ds-typography-label-md-font-weight);
-  backdrop-filter: blur(8px);
-}
-
 .imageCaption {
   margin-top: var(--ds-spacing-sm);
   color: var(--ds-colors-text-muted);

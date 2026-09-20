@@ -40,20 +40,19 @@ describe("ShopHome", () => {
     expect(screen.getByRole("link", { name: "오늘의 추천 만나보기" })).toHaveAttribute("href", "#today-picks");
     expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "#all-products");
     const picks = screen.getByRole("region", { name: "오늘의 추천" });
-    const again = screen.getByRole("region", { name: "다시 담고 싶은 상품" });
+    const again = screen.getByRole("region", { name: "장보기 기본 재료" });
     const all = screen.getByRole("region", { name: "전체 상품" });
     expect(picks).toHaveAttribute("id", "today-picks");
-    expect(again).toHaveAttribute("id", "buy-again");
+    expect(again).toHaveAttribute("id", "essentials");
     expect(all).toHaveAttribute("id", "all-products");
     expect(picks.compareDocumentPosition(again) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(again.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(again).getByText("샘플 추천", { exact: true })).toBeInTheDocument();
     expect(within(all).getAllByRole("article")).toHaveLength(products.length);
   });
 
-  it("추천과 샘플 상품에 기존 단가를 그대로 표시하고 할인 가격을 만들지 않는다", () => {
+  it("큐레이션 상품에 기존 단가를 그대로 표시하고 할인 가격을 만들지 않는다", () => {
     render(<ShopHome products={products} />);
-    for (const name of ["오늘의 추천", "다시 담고 싶은 상품", "전체 상품"]) {
+    for (const name of ["오늘의 추천", "장보기 기본 재료", "전체 상품"]) {
       const region = screen.getByRole("region", { name });
       for (const card of within(region).getAllByRole("article")) {
         const product = products.find((item) => item.name === card.getAttribute("aria-label"));
@@ -65,7 +64,7 @@ describe("ShopHome", () => {
     }
   });
 
-  it.each(["오늘의 추천", "다시 담고 싶은 상품", "전체 상품"])("%s에서 선택한 상품을 정확한 ID로 담는다", async (name) => {
+  it.each(["오늘의 추천", "장보기 기본 재료", "전체 상품"])("%s에서 선택한 상품을 정확한 ID로 담는다", async (name) => {
     const user = userEvent.setup();
     render(<ShopHome products={products} />);
     const region = screen.getByRole("region", { name });
@@ -79,7 +78,7 @@ describe("ShopHome", () => {
   it("요청 잠금 중 모든 상품 섹션에서 담기 버튼의 외형과 DOM을 유지한다", () => {
     storefront.interactionLocked = true;
     render(<ShopHome products={products} />);
-    for (const name of ["오늘의 추천", "다시 담고 싶은 상품", "전체 상품"]) {
+    for (const name of ["오늘의 추천", "장보기 기본 재료", "전체 상품"]) {
       const buttons = within(screen.getByRole("region", { name })).getAllByRole("button");
       expect(buttons.length).toBeGreaterThan(0);
       buttons.forEach((button) => {
@@ -103,10 +102,10 @@ describe("ShopHome", () => {
     await act(async () => request.resolve());
   });
 
-  it("고정 추천 ID가 없어도 실제 전달된 상품으로 추천을 채운다", () => {
+  it("상품 ID가 바뀌어도 전달된 상품으로 큐레이션을 채운다", () => {
     const fallbackProducts = products.slice(0, 2).map((product, index) => ({ ...product, id: `fallback-${index}` }));
     render(<ShopHome products={fallbackProducts} />);
-    for (const name of ["오늘의 추천", "다시 담고 싶은 상품"]) {
+    for (const name of ["오늘의 추천", "장보기 기본 재료"]) {
       const region = screen.getByRole("region", { name });
       expect(within(region).getAllByRole("article")).toHaveLength(2);
       expect(within(region).getByRole("link", { name: "사과 상세 보기" })).toHaveAttribute("href", "/products/fallback-0");
