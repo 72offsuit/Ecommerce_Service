@@ -179,6 +179,25 @@ describe("구매 서버 액션 연결", () => {
     expect(await checkoutAction()).toMatchObject({ ok: false });
   });
 
+  it("이벤트 기록 실패 후에도 주문과 장바구니 결과를 보존한다", async () => {
+    await addItemAction("dummyjson-16");
+    withCommerceDatabase((db) => db.exec(`
+      CREATE TRIGGER block_event_insert BEFORE INSERT ON event_records
+      BEGIN SELECT RAISE(ABORT, 'event unavailable'); END;
+    `));
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const result = await checkoutAction();
+      expect(result).toMatchObject({ ok: true, state: { cart: { items: [] } } });
+      expect(withCommerceDatabase((db) => listOrders(db, "test-user-1"))).toHaveLength(1);
+      expect(withCommerceDatabase((db) => db.prepare("SELECT COUNT(*) AS count FROM event_records WHERE json_extract(payload_json, '$.event_type') = 'purchase'").get()))
+        .toEqual({ count: 0 });
+      expect(errorLog).toHaveBeenCalledOnce();
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it("저장 실패를 일반 오류로 반환하고 기존 장바구니를 보존한다", async () => {
     await addItemAction("dummyjson-16");
     withCommerceDatabase((db) => db.exec(`

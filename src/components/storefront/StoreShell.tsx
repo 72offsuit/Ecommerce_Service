@@ -1,14 +1,21 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { formatWon } from "@/lib/commerce/format";
 import { StoreLink } from "./Controls";
 import { useStorefront } from "./StorefrontProvider";
 import styles from "./shell.module.css";
 
-export default function StoreShell({ children }: { children: ReactNode }) {
+export default function StoreShell({ children, onPageVisit }: { children: ReactNode; onPageVisit?: (pathname: string) => Promise<void> }) {
   const pathname = usePathname();
+  const lastVisitedPath = useRef<string | null>(null);
+  useEffect(() => {
+    if (onPageVisit && pathname !== lastVisitedPath.current) {
+      lastVisitedPath.current = pathname;
+      void onPageVisit(pathname).catch(() => {});
+    }
+  }, [pathname, onPageVisit]);
   const { state, interactionLocked, error, notice } = useStorefront();
   const quantity = state.cart.items.reduce((sum, item) => sum + item.quantity, 0);
 

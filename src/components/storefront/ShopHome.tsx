@@ -6,7 +6,7 @@ import ProductRecommendations from "./ProductRecommendations";
 import { curateProducts } from "./productCuration";
 import styles from "./home.module.css";
 
-export default function ShopHome({ products }: { products: PurchaseProduct[] }) {
+export default function ShopHome({ products, onSearch }: { products: PurchaseProduct[]; onSearch?: () => void }) {
   const todayPicks = curateProducts(products, ["fresh_food", "dairy", "beverage", "meal_solution"], 4);
   const essentials = curateProducts(products, ["meal_solution", "fresh_food", "dairy", "household"], 4);
 
@@ -25,7 +25,7 @@ export default function ShopHome({ products }: { products: PurchaseProduct[] }) 
         />
       </div>
       <div className={styles.allProducts}>
-        <ProductListing products={products} />
+        <ProductListing products={products} onSearch={onSearch} />
       </div>
     </div>
   );
