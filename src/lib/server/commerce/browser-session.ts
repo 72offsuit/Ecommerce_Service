@@ -27,6 +27,8 @@ export function createBrowserSession(db: DatabaseSync): { token: string; custome
     });
     db.prepare("INSERT INTO browser_sessions (token_hash, user_id) VALUES (?, ?)")
       .run(hashToken(token), customer.id);
+    db.prepare("INSERT INTO user_coupons (user_id, coupon_id) SELECT ?, id FROM coupons")
+      .run(customer.id);
     db.exec("RELEASE create_browser_session");
     return { token, customer };
   } catch (error) {

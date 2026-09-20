@@ -35,8 +35,12 @@ describe("브라우저 고객 세션", () => {
     expect(findBrowserCustomer(db, second.token)).toEqual(second.customer);
     expect(db.prepare("SELECT token_hash FROM browser_sessions WHERE user_id = ?")
       .get(first.customer.id)).not.toEqual({ token_hash: first.token });
-    expect(db.prepare("SELECT COUNT(*) AS count FROM user_coupons WHERE user_id = ?")
-      .get(first.customer.id)).toEqual({ count: 0 });
+    expect(db.prepare("SELECT coupon_id FROM user_coupons WHERE user_id = ? ORDER BY coupon_id")
+      .all(first.customer.id)).toEqual([
+        { coupon_id: "fixed-3000" },
+        { coupon_id: "fixed-7000" },
+        { coupon_id: "rate-10" },
+      ]);
     initializeDatabase(db);
     expect(findBrowserCustomer(db, first.token)).toEqual(first.customer);
     expect(getCustomerById(db, "test-user-1")).not.toBeNull();
