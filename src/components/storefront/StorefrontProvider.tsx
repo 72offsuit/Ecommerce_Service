@@ -9,7 +9,7 @@ type StorefrontContextValue = {
   interactionLocked: boolean;
   error?: string;
   notice?: string;
-  addItem: (productId: string, quantity?: number) => Promise<void>;
+  addItem: (productId: string, quantity?: number, pageType?: "home" | "detail") => Promise<void>;
   setQuantity: (productId: string, quantity: number) => Promise<void>;
   removeItem: (productId: string) => Promise<void>;
   setCoupon: (couponId: string | null) => Promise<void>;
@@ -78,7 +78,12 @@ export default function StorefrontProvider({ children, initialState, actions }: 
       interactionLocked,
       error,
       notice,
-      addItem: (productId, quantity = 1) => run(() => actions.addItem(productId, quantity), { notice: "상품을 장바구니에 담았습니다." }),
+      addItem: (productId, quantity = 1, pageType) => run(
+        () => pageType === "detail"
+          ? actions.addItem(productId, quantity, "detail")
+          : actions.addItem(productId, quantity),
+        { notice: "상품을 장바구니에 담았습니다." },
+      ),
       setQuantity: (productId, quantity) => run(() => actions.setQuantity(productId, quantity)),
       removeItem: (productId) => run(() => actions.removeItem(productId)),
       setCoupon: (couponId) => run(() => actions.setCoupon(couponId)),

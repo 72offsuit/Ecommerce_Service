@@ -65,10 +65,57 @@ describe("ProductListing", () => {
     expect(screen.queryByRole("article", { name: products[0].name })).not.toBeInTheDocument();
   });
 
+  it("검색어와 카테고리를 함께 적용하고 검색어를 지우면 목록을 복원한다", async () => {
+    const user = userEvent.setup();
+    render(<ProductListing products={products} />);
+    const search = screen.getByRole("searchbox", { name: "상품 검색" });
+
+    await user.type(search, "  사과  ");
+    expect(screen.getByRole("article", { name: products[1].name })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "검색" }));
+    expect(screen.getByRole("article", { name: products[0].name })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: products[1].name })).not.toBeInTheDocument();
+    expect(screen.getByText("전체 상품 1개, 필요한 상품을 한눈에 둘러보세요.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "유제품" }));
+    expect(screen.getByText("검색 결과가 없습니다.")).toBeInTheDocument();
+    await user.clear(search);
+    await user.click(screen.getByRole("button", { name: "검색" }));
+    expect(screen.getByRole("article", { name: products[1].name })).toBeInTheDocument();
+    expect(screen.getByText("유제품 상품 1개, 필요한 상품을 한눈에 둘러보세요.")).toBeInTheDocument();
+  });
+
+  it("영문 상품 이름을 대소문자 구분 없이 찾는다", async () => {
+    const user = userEvent.setup();
+    render(<ProductListing products={[{ ...products[0], name: "Premium APPLE" }, products[1]]} />);
+    await user.type(screen.getByRole("searchbox", { name: "상품 검색" }), "apple");
+    await user.click(screen.getByRole("button", { name: "검색" }));
+    expect(screen.getByRole("article", { name: "Premium APPLE" })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: products[1].name })).not.toBeInTheDocument();
+  });
+
+  it("공백이 아닌 검색어를 제출할 때만 검색 콜백을 호출한다", async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    render(<ProductListing products={products} onSearch={onSearch} />);
+    const search = screen.getByRole("searchbox", { name: "상품 검색" });
+    const submit = screen.getByRole("button", { name: "검색" });
+
+    await user.type(search, "   ");
+    await user.click(submit);
+    expect(onSearch).not.toHaveBeenCalled();
+
+    await user.clear(search);
+    await user.type(search, "  사과  {enter}");
+    expect(onSearch).toHaveBeenCalledTimes(1);
+    await user.click(submit);
+    expect(onSearch).toHaveBeenCalledTimes(2);
+  });
+
   it("요청 잠금 중 상품 링크와 버튼 DOM 및 색상 클래스를 유지한다", () => {
     storefront.interactionLocked = true;
     render(<ProductListing products={products} />);
-    screen.getAllByRole("button").forEach((button) => {
+    screen.getAllByRole("button", { name: /담기$/ }).forEach((button) => {
       expect(button).not.toBeDisabled();
       expect(button).toHaveAttribute("aria-disabled", "true");
     });
@@ -128,7 +175,7 @@ describe("ProductDetail", () => {
     expect(screen.getByRole("button", { name: `${products[0].name} 수량 줄이기` })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: `${products[0].name} 수량 늘리기` }));
     await user.click(screen.getByRole("button", { name: `${products[0].name} 2개 담기` }));
-    expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith("apple", 2);
+    expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith("apple", 2, "detail");
   });
 
   it("요청 잠금 중 상세 조작의 DOM을 유지하고 경계값만 native disabled로 표시한다", () => {

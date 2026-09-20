@@ -6,6 +6,15 @@ import type { PurchaseActionResult, PurchaseState, CustomerSummary } from "@/lib
 import { getCouponOption, listCouponsForUser, setCartCoupon } from "@/lib/server/commerce/coupons";
 import { CommerceError } from "@/lib/server/commerce/errors";
 import {
+  recordBestEffort,
+  recordBestEffortAsync,
+  recordCartChange,
+  recordCouponClick,
+  recordPageVisit,
+  recordPurchase,
+  recordSearch,
+} from "@/lib/server/commerce/event-tracking";
+import {
   addToCart,
   checkout,
   getCartSummary,
@@ -50,11 +59,16 @@ async function runPurchaseAction(
   }
 }
 
-export async function addItemAction(productId: string, quantity = 1): Promise<PurchaseActionResult> {
-  return runPurchaseAction((db, user) => ({
-    ok: true,
-    state: getPurchaseState(db, user, addToCart(db, user.id, productId, quantity)),
-  }));
+export async function addItemAction(
+  productId: string,
+  quantity = 1,
+  pageType: "home" | "detail" = "home",
+): Promise<PurchaseActionResult> {
+  return runPurchaseAction((db, user) => {
+    const cart = addToCart(db, user.id, productId, quantity);
+    recordBestEffort(() => recordCartChange(db, user.id, "add_to_cart", productId, quantity, pageType === "detail" ? "detail" : "home"));
+    return { ok: true, state: getPurchaseState(db, user, cart) };
+  });
 }
 
 export async function setQuantityAction(
@@ -68,27 +82,56 @@ export async function setQuantityAction(
 }
 
 export async function removeItemAction(productId: string): Promise<PurchaseActionResult> {
-  return runPurchaseAction((db, user) => ({
-    ok: true,
-    state: getPurchaseState(db, user, removeFromCart(db, user.id, productId)),
-  }));
+  return runPurchaseAction((db, user) => {
+    const previous = getCartSummary(db, user.id).items.find((item) => item.productId === productId);
+    const cart = removeFromCart(db, user.id, productId);
+    if (previous) {
+      recordBestEffort(() => recordCartChange(db, user.id, "remove_from_cart", productId, previous.quantity, "cart"));
+    }
+    return { ok: true, state: getPurchaseState(db, user, cart) };
+  });
 }
 
 export async function setCouponAction(couponId: string | null): Promise<PurchaseActionResult> {
   return runPurchaseAction((db, user) => {
     setCartCoupon(db, user.id, couponId);
+    if (couponId !== null) {
+      recordBestEffort(() => recordCouponClick(db, user.id, couponId));
+    }
     return { ok: true, state: getPurchaseState(db, user) };
   });
 }
 
 export async function checkoutAction(): Promise<PurchaseActionResult> {
   return runPurchaseAction((db, user) => {
-    const { id, createdAt, totalKrw } = checkout(db, user.id);
-
+    const order = checkout(db, user.id);
+    recordBestEffort(() => recordPurchase(db, user.id, order));
     return {
       ok: true,
       state: getPurchaseState(db, user),
-      order: { id, createdAt, totalKrw },
+      order: { id: order.id, createdAt: order.createdAt, totalKrw: order.totalKrw },
     };
+  });
+}
+
+export async function recordPageAction(pathname: string): Promise<void> {
+  await recordBestEffortAsync(async () => {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(BROWSER_SESSION_COOKIE)?.value;
+    withCommerceDatabase((db) => {
+      const user = getBrowserCustomer(db, token);
+      recordPageVisit(db, user.id, pathname);
+    });
+  });
+}
+
+export async function recordSearchAction(): Promise<void> {
+  await recordBestEffortAsync(async () => {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(BROWSER_SESSION_COOKIE)?.value;
+    withCommerceDatabase((db) => {
+      const user = getBrowserCustomer(db, token);
+      recordSearch(db, user.id);
+    });
   });
 }

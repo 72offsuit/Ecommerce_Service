@@ -72,7 +72,7 @@ async function browserUserId(context: BrowserContext, databasePath: string): Pro
 function grantCoupon(databasePath: string, userId: string, couponId: string): void {
   const db = openDatabase(databasePath);
   try {
-    db.prepare("INSERT INTO user_coupons (user_id, coupon_id) VALUES (?, ?)")
+    db.prepare("INSERT INTO user_coupons (user_id, coupon_id) VALUES (?, ?) ON CONFLICT (user_id, coupon_id) DO NOTHING")
       .run(userId, couponId);
   } finally {
     db.close();
@@ -82,7 +82,7 @@ function grantCoupon(databasePath: string, userId: string, couponId: string): vo
 test.beforeEach(async ({ page }, testInfo) => {
   const db = openDatabase(testInfo.config.metadata.databasePath);
   try {
-    db.exec("DELETE FROM order_shipping_snapshots; DELETE FROM order_coupon_snapshots; DELETE FROM order_items; DELETE FROM orders; DELETE FROM cart_coupons; DELETE FROM cart_items;");
+    db.exec("DELETE FROM event_checkout_intents; DELETE FROM event_order_ids; DELETE FROM order_shipping_snapshots; DELETE FROM order_coupon_snapshots; DELETE FROM order_items; DELETE FROM orders; DELETE FROM cart_coupons; DELETE FROM cart_items;");
   } finally {
     db.close();
   }
@@ -157,7 +157,7 @@ test("다섯 페이지에서 탐색·편집·주문 후 저장한 완료 내역�
   await expect(page.getByRole("heading", { name: "주문 확인", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "사과 수량 늘리기" })).toHaveCount(0);
   await expect(page.getByRole("article", { name: "사과 주문 상품" })).toContainText("2개");
-  await expect(page.getByText("사용 가능한 쿠폰이 없습니다.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "10% 할인 쿠폰, 10% 할인" })).toBeVisible();
   const db = openDatabase(testInfo.config.metadata.databasePath);
   let orderId: string;
   try {

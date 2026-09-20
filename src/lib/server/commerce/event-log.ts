@@ -1,0 +1,245 @@
+import { randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import { normalizeKstTimestamp } from "./timestamps.ts";
+
+const inactivityMs = 30 * 60 * 1000;
+const customerIdPattern = /^C\d{8}$/;
+
+export type CommerceEventType =
+  | "session_start"
+  | "page_view"
+  | "search"
+  | "product_view"
+  | "add_to_cart"
+  | "remove_from_cart"
+  | "checkout_start"
+  | "purchase"
+  | "coupon_exposed"
+  | "coupon_clicked"
+  | "coupon_use"
+  | "return_visit";
+
+export type CommercePageType =
+  | "home"
+  | "list"
+  | "search"
+  | "detail"
+  | "cart"
+  | "checkout"
+  | "complete"
+  | "history";
+
+export type CommerceEventPayload = {
+  event_type: CommerceEventType;
+  page_type?: CommercePageType;
+  product_id?: string;
+  category?: string;
+  quantity?: number;
+  unit_price?: number;
+  order_id?: string;
+  order_amount?: number;
+  coupon_id?: string;
+  campaign_id?: string;
+};
+
+export type CommerceEventRecord = CommerceEventPayload & {
+  event_id: string;
+  customer_id: string;
+  session_id: string;
+  timestamp: string;
+  session_duration?: number;
+};
+
+type StoredEventRow = {
+  ordinal: number;
+  payload_json: string;
+  timestamp_ms: number;
+  session_id: string;
+  closed_at_ms: number | null;
+};
+
+type SessionRow = {
+  session_id: string;
+  last_activity_ms: number;
+  closed_at_ms: number | null;
+};
+
+export function initializeEventLog(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS event_sessions (
+      session_id TEXT PRIMARY KEY,
+      customer_id TEXT NOT NULL,
+      started_at_ms INTEGER NOT NULL,
+      last_activity_ms INTEGER NOT NULL,
+      closed_at_ms INTEGER,
+      CHECK (last_activity_ms >= started_at_ms),
+      CHECK (closed_at_ms IS NULL OR closed_at_ms >= last_activity_ms)
+    );
+    CREATE INDEX IF NOT EXISTS event_sessions_customer_started_idx
+      ON event_sessions (customer_id, started_at_ms DESC);
+
+    CREATE TABLE IF NOT EXISTS event_records (
+      ordinal INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_id TEXT NOT NULL UNIQUE,
+      session_id TEXT NOT NULL REFERENCES event_sessions(session_id),
+      timestamp_ms INTEGER NOT NULL,
+      payload_json TEXT NOT NULL CHECK (json_valid(payload_json))
+    );
+    CREATE INDEX IF NOT EXISTS event_records_session_idx
+      ON event_records (session_id, ordinal);
+
+    CREATE TRIGGER IF NOT EXISTS event_records_no_update
+    BEFORE UPDATE ON event_records
+    BEGIN
+      SELECT RAISE(ABORT, 'event_records are append-only');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS event_records_no_delete
+    BEFORE DELETE ON event_records
+    BEGIN
+      SELECT RAISE(ABORT, 'event_records are append-only');
+    END;
+  `);
+}
+
+function closeExpiredSessions(db: DatabaseSync, nowMs: number): void {
+  db.prepare(`
+    UPDATE event_sessions
+    SET closed_at_ms = last_activity_ms + ?
+    WHERE closed_at_ms IS NULL AND last_activity_ms <= ?
+  `).run(inactivityMs, nowMs - inactivityMs);
+}
+
+function eventRecord(
+  customerId: string,
+  sessionId: string,
+  timestamp: string,
+  payload: CommerceEventPayload,
+): CommerceEventRecord {
+  const record: CommerceEventRecord = {
+    event_id: randomUUID(),
+    customer_id: customerId,
+    session_id: sessionId,
+    timestamp,
+    event_type: payload.event_type,
+  };
+  if (payload.page_type !== undefined) record.page_type = payload.page_type;
+  if (payload.product_id !== undefined) record.product_id = payload.product_id;
+  if (payload.category !== undefined) record.category = payload.category;
+  if (payload.quantity !== undefined) record.quantity = payload.quantity;
+  if (payload.unit_price !== undefined) record.unit_price = payload.unit_price;
+  if (payload.order_id !== undefined) record.order_id = payload.order_id;
+  if (payload.order_amount !== undefined) record.order_amount = payload.order_amount;
+  if (payload.coupon_id !== undefined) record.coupon_id = payload.coupon_id;
+  if (payload.campaign_id !== undefined) record.campaign_id = payload.campaign_id;
+  return record;
+}
+
+export function recordEvents(
+  db: DatabaseSync,
+  customerId: string,
+  events: CommerceEventPayload[],
+  now: Date = new Date(),
+): string {
+  if (!customerIdPattern.test(customerId)) {
+    throw new Error("고객 ID는 C와 숫자 8자리여야 합니다.");
+  }
+  const nowMs = now.getTime();
+  const timestamp = normalizeKstTimestamp(now.toISOString());
+  const pageType = events.find((event) => event.page_type !== undefined)?.page_type ?? "home";
+
+  db.exec("SAVEPOINT record_events");
+  try {
+    closeExpiredSessions(db, nowMs);
+    const previous = db.prepare(`
+      SELECT session_id, last_activity_ms, closed_at_ms
+      FROM event_sessions
+      WHERE customer_id = ?
+      ORDER BY started_at_ms DESC
+      LIMIT 1
+    `).get(customerId) as SessionRow | undefined;
+
+    const newSession = !previous || previous.closed_at_ms !== null;
+    const sessionId = newSession ? `S-${customerId}-${nowMs}` : previous.session_id;
+    if (newSession) {
+      db.prepare(`
+        INSERT INTO event_sessions (session_id, customer_id, started_at_ms, last_activity_ms)
+        VALUES (?, ?, ?, ?)
+      `).run(sessionId, customerId, nowMs, nowMs);
+    } else {
+      if (nowMs < previous.last_activity_ms) {
+        throw new Error("이벤트 시간이 마지막 세션 활동보다 빠릅니다.");
+      }
+      db.prepare("UPDATE event_sessions SET last_activity_ms = ? WHERE session_id = ?")
+        .run(nowMs, sessionId);
+    }
+
+    const batch: CommerceEventPayload[] = [];
+    if (newSession) {
+      batch.push({ event_type: "session_start", page_type: pageType });
+      if (previous) batch.push({ event_type: "return_visit", page_type: pageType });
+    }
+    batch.push(...events);
+
+    const insert = db.prepare(`
+      INSERT INTO event_records (event_id, session_id, timestamp_ms, payload_json)
+      VALUES (?, ?, ?, ?)
+    `);
+    for (const payload of batch) {
+      const record = eventRecord(customerId, sessionId, timestamp, payload);
+      insert.run(record.event_id, sessionId, nowMs, JSON.stringify(record));
+    }
+
+    db.exec("RELEASE record_events");
+    return sessionId;
+  } catch (error) {
+    db.exec("ROLLBACK TO record_events");
+    db.exec("RELEASE record_events");
+    throw error;
+  }
+}
+
+export function listEventRecords(db: DatabaseSync, now: Date = new Date()): CommerceEventRecord[] {
+  const nowMs = now.getTime();
+  if (!Number.isFinite(nowMs)) throw new Error("올바른 조회 시간이 필요합니다.");
+
+  db.exec("SAVEPOINT list_event_records");
+  try {
+    closeExpiredSessions(db, nowMs);
+    const rows = db.prepare(`
+      SELECT r.ordinal, r.payload_json, r.timestamp_ms, r.session_id, s.closed_at_ms
+      FROM event_records AS r
+      JOIN event_sessions AS s ON s.session_id = r.session_id
+      ORDER BY r.ordinal
+    `).all() as StoredEventRow[];
+    const boundaries = new Map<string, { firstMs: number; lastMs: number; lastIndex: number; closed: boolean }>();
+    for (const [index, row] of rows.entries()) {
+      const boundary = boundaries.get(row.session_id);
+      if (boundary) {
+        boundary.lastMs = row.timestamp_ms;
+        boundary.lastIndex = index;
+      } else {
+        boundaries.set(row.session_id, {
+          firstMs: row.timestamp_ms,
+          lastMs: row.timestamp_ms,
+          lastIndex: index,
+          closed: row.closed_at_ms !== null,
+        });
+      }
+    }
+
+    const records = rows.map((row) => JSON.parse(row.payload_json) as CommerceEventRecord);
+    for (const boundary of boundaries.values()) {
+      if (boundary.closed && records[boundary.lastIndex].event_type !== "coupon_exposed") {
+        records[boundary.lastIndex].session_duration =
+          Math.floor((boundary.lastMs - boundary.firstMs) / 1000);
+      }
+    }
+    db.exec("RELEASE list_event_records");
+    return records;
+  } catch (error) {
+    db.exec("ROLLBACK TO list_event_records");
+    db.exec("RELEASE list_event_records");
+    throw error;
+  }
+}

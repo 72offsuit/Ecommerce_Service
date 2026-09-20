@@ -54,7 +54,7 @@ export default function ProductDetail({ product }: { product: PurchaseProduct })
                 locked={interactionLocked}
                 aria-busy={isPending || undefined}
                 aria-label={`${product.name} ${quantity}개 담기`}
-                onClick={() => runAction(() => addItem(product.id, quantity))}
+                onClick={() => runAction(() => addItem(product.id, quantity, "detail"))}
               >
                 장바구니에 담기
               </ActionButton>

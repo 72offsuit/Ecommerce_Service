@@ -4,7 +4,7 @@ import StorefrontProvider from "@/components/storefront/StorefrontProvider";
 import StoreShell from "@/components/storefront/StoreShell";
 import { getStorefrontData } from "@/lib/server/commerce/storefront";
 import { BROWSER_SESSION_COOKIE } from "@/lib/server/commerce/selection";
-import { addItemAction, checkoutAction, removeItemAction, setCouponAction, setQuantityAction } from "../actions";
+import { addItemAction, checkoutAction, recordPageAction, removeItemAction, setCouponAction, setQuantityAction } from "../actions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export default async function StoreLayout({ children }: { children: ReactNode })
       setCoupon: setCouponAction,
       checkout: checkoutAction,
     }}>
-      <StoreShell>{children}</StoreShell>
+      <StoreShell onPageVisit={recordPageAction}>{children}</StoreShell>
     </StorefrontProvider>
   );
 }
