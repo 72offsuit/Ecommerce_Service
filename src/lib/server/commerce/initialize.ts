@@ -91,6 +91,9 @@ export function initializeDatabase(db: DatabaseSync): void {
 
     initializeCustomers(db);
 
+    db.prepare("UPDATE products SET image_url = ? WHERE image_url LIKE ?")
+      .run("/images/product-placeholder.svg", "https://cdn.dummyjson.com/product-images/%");
+
     const insertProduct = db.prepare(`
       INSERT INTO products (
         id, name, price_krw, image_url, source_id, source_url,

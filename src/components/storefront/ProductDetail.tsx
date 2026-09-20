@@ -28,7 +28,7 @@ export default function ProductDetail({ product }: { product: PurchaseProduct })
         <div className={styles.detailMedia}>
           <span className={styles.recommendationBadge}>오늘의 추천</span>
           <ProductImage product={product} />
-          <p className={styles.imageCaption}>상품 이미지는 실제 구성과 다를 수 있습니다.</p>
+          <p className={styles.imageCaption}>상품 이미지는 실제 상품 사진이 아닌 예시입니다.</p>
         </div>
         <div className={styles.detailInfo}>
           <header className={styles.detailHeading}>

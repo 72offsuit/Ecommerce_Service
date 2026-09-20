@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 400 500" role="img" aria-labelledby="title">
+  <title id="title">상품 이미지 예시</title>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop stop-color="#EDF6EF"/>
+      <stop offset="1" stop-color="#E1ECE7"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="500" fill="url(#background)"/>
+  <circle cx="200" cy="218" r="124" fill="#F8FBF8"/>
+  <path d="M131 197h138l-12 123H143z" fill="#A8C8B2" stroke="#376B52" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M166 205v-29a34 34 0 0 1 68 0v29" fill="none" stroke="#376B52" stroke-width="10" stroke-linecap="round"/>
+  <path d="M164 269h72" stroke="#376B52" stroke-width="10" stroke-linecap="round"/>
+  <path d="M201 267c-18-15-20-32-10-42 15 2 21 15 10 42Zm1 0c1-21 12-32 28-31-1 16-11 27-28 31Z" fill="#376B52"/>
+</svg>
