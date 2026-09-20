@@ -3,6 +3,8 @@ import { calculateUnitCost } from "./product-economics.ts";
 import { initializeCustomers } from "./customer-migration.ts";
 import { schema } from "./schema.ts";
 import { seedCoupons, seedProducts, seedUserCoupons } from "./seed-data.ts";
+import { initializeEventIds } from "./event-ids.ts";
+import { initializeEventLog } from "./event-log.ts";
 
 export function initializeDatabase(db: DatabaseSync): void {
   db.exec("BEGIN IMMEDIATE");
@@ -167,6 +169,8 @@ export function initializeDatabase(db: DatabaseSync): void {
       insertUserCoupon.run(userCoupon.userId, userCoupon.couponId);
     }
 
+    initializeEventIds(db);
+    initializeEventLog(db);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
