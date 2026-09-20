@@ -12,7 +12,7 @@ const pretendard = localFont({
 
 export const metadata: Metadata = {
   title: { default: "장보기", template: "%s | 장보기" },
-  description: "테스트 사용자를 선택하고 상품을 담아 모의 주문을 진행해 보세요.",
+  description: "필요한 상품을 살펴보고 장바구니에 담아보세요.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

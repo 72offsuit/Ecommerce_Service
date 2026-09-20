@@ -5,12 +5,11 @@ import { usePathname } from "next/navigation";
 import { formatWon } from "@/lib/commerce/format";
 import { StoreLink } from "./Controls";
 import { useStorefront } from "./StorefrontProvider";
-import UserMenu from "./UserMenu";
 import styles from "./shell.module.css";
 
 export default function StoreShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { users, state, interactionLocked, error, notice, selectUser } = useStorefront();
+  const { state, interactionLocked, error, notice } = useStorefront();
   const quantity = state.cart.items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
@@ -20,7 +19,7 @@ export default function StoreShell({ children }: { children: ReactNode }) {
         <div className={styles.announcement}>
           <div className={`${styles.container} ${styles.announcementContent}`}>
             <p><strong>오늘의 장보기</strong> 필요한 상품을 골라 간편하게 주문해 보세요.</p>
-            <span>{formatWon(state.cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송 · 모의 주문</span>
+            <span>{formatWon(state.cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송</span>
           </div>
         </div>
         <div className={`${styles.container} ${styles.headerRow}`}>
@@ -28,12 +27,6 @@ export default function StoreShell({ children }: { children: ReactNode }) {
             장보기<span aria-hidden="true">.</span>
           </StoreLink>
           <div className={styles.utilities}>
-            <UserMenu
-              users={users}
-              activeUserId={state.user.id}
-              interactionLocked={interactionLocked}
-              onSelect={selectUser}
-            />
             <StoreLink href="/cart" locked={interactionLocked} className={styles.cartLink} aria-label={`장바구니 ${quantity}개`}>
               <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 3h2l2 13h12l2-9H6" />
@@ -68,7 +61,7 @@ export default function StoreShell({ children }: { children: ReactNode }) {
             <p className={styles.footerBrand}>장보기<span aria-hidden="true">.</span></p>
             <p>매일 필요한 상품을 가볍게 담아보세요.</p>
           </div>
-          <p className={styles.footerNotice}>상품을 담고 모의 주문을 진행하는 구매 테스트 서비스입니다.<br />실제 결제는 진행되지 않습니다.</p>
+          <p className={styles.footerNotice}>이 서비스의 주문은 체험용으로 기록됩니다.<br />실제 결제와 배송은 진행되지 않습니다.</p>
         </div>
       </footer>
     </div>

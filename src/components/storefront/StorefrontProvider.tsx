@@ -1,16 +1,14 @@
 "use client";
 
 import { createContext, useContext, useRef, useState, useTransition, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import type { PurchaseActions, PurchaseActionResult, PurchaseState, CustomerSummary } from "@/lib/commerce/types";
+import { useRouter } from "next/navigation";
+import type { PurchaseActions, PurchaseActionResult, PurchaseState } from "@/lib/commerce/types";
 
 type StorefrontContextValue = {
-  users: CustomerSummary[];
   state: PurchaseState;
   interactionLocked: boolean;
   error?: string;
   notice?: string;
-  selectUser: (userId: string) => Promise<void>;
   addItem: (productId: string, quantity?: number) => Promise<void>;
   setQuantity: (productId: string, quantity: number) => Promise<void>;
   removeItem: (productId: string) => Promise<void>;
@@ -28,12 +26,11 @@ export function useStorefront() {
 
 type Props = {
   children: ReactNode;
-  users: CustomerSummary[];
   initialState: PurchaseState;
   actions: PurchaseActions;
 };
 
-export default function StorefrontProvider({ children, users, initialState, actions }: Props) {
+export default function StorefrontProvider({ children, initialState, actions }: Props) {
   const [state, setState] = useState(initialState);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -41,12 +38,11 @@ export default function StorefrontProvider({ children, users, initialState, acti
   const [navigating, startNavigation] = useTransition();
   const inFlight = useRef(false);
   const router = useRouter();
-  const pathname = usePathname();
   const interactionLocked = busy || navigating;
 
   async function run(
     action: () => Promise<PurchaseActionResult>,
-    options: { userId?: string; notice?: string; checkout?: boolean } = {},
+    options: { notice?: string; checkout?: boolean } = {},
   ) {
     if (inFlight.current || navigating) return;
     inFlight.current = true;
@@ -66,8 +62,6 @@ export default function StorefrontProvider({ children, users, initialState, acti
       if (options.checkout && result.order) {
         const orderId = result.order.id;
         startNavigation(() => router.push(`/orders/${encodeURIComponent(orderId)}`));
-      } else if (options.userId && pathname.startsWith("/orders/")) {
-        startNavigation(() => router.replace("/"));
       }
     } catch {
       setError("처리 결과를 확인하지 못했습니다. 새로고침하여 장바구니를 확인한 뒤 다시 시도해 주세요.");
@@ -80,12 +74,10 @@ export default function StorefrontProvider({ children, users, initialState, acti
 
   return (
     <StorefrontContext.Provider value={{
-      users,
       state,
       interactionLocked,
       error,
       notice,
-      selectUser: (userId) => run(() => actions.selectUser(userId), { userId }),
       addItem: (productId, quantity = 1) => run(() => actions.addItem(productId, quantity), { notice: "상품을 장바구니에 담았습니다." }),
       setQuantity: (productId, quantity) => run(() => actions.setQuantity(productId, quantity)),
       removeItem: (productId) => run(() => actions.removeItem(productId)),

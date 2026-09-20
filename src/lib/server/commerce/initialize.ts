@@ -5,7 +5,7 @@ import { schema } from "./schema.ts";
 import { seedCoupons, seedProducts, seedUserCoupons } from "./seed-data.ts";
 
 export function initializeDatabase(db: DatabaseSync): void {
-  db.exec("BEGIN");
+  db.exec("BEGIN IMMEDIATE");
 
   try {
     db.exec(schema);

@@ -11,7 +11,7 @@ export default function OrderComplete({ order }: { order: Order }) {
   const { state, interactionLocked } = useStorefront();
 
   if (state.user.id !== order.userId) {
-    return <p className={styles.empty}>선택한 사용자의 화면으로 이동하고 있습니다.</p>;
+    return <p className={styles.empty}>주문 정보를 확인할 수 없습니다. 새로고침해 주세요.</p>;
   }
 
   return (
@@ -19,7 +19,7 @@ export default function OrderComplete({ order }: { order: Order }) {
       <div className={`${styles.heading} ${styles.completeHeading}`}>
         <span className={styles.completeMark} aria-hidden="true">✓</span>
         <h1>주문이 완료되었습니다</h1>
-        <p className={styles.muted}>모의 주문이 정상적으로 저장되었습니다. 실제 결제와 배송은 진행되지 않습니다.</p>
+        <p className={styles.muted}>주문 내역이 저장되었습니다.</p>
         <PurchaseSteps current="complete" />
       </div>
       <div className={styles.columns}>

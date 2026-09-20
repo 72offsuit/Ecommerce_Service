@@ -13,8 +13,7 @@ import {
   updateCartQuantity,
 } from "@/lib/server/commerce/purchase";
 import { withCommerceDatabase } from "@/lib/server/commerce/runtime";
-import { getSelectedUser, SELECTED_USER_COOKIE } from "@/lib/server/commerce/selection";
-import { assertUser } from "@/lib/server/commerce/validation";
+import { BROWSER_SESSION_COOKIE, getBrowserCustomer } from "@/lib/server/commerce/selection";
 
 function getPurchaseState(
   db: DatabaseSync,
@@ -43,30 +42,9 @@ async function runPurchaseAction(
 ): Promise<PurchaseActionResult> {
   try {
     const cookieStore = await cookies();
-    const userId = cookieStore.get(SELECTED_USER_COOKIE)?.value;
+    const token = cookieStore.get(BROWSER_SESSION_COOKIE)?.value;
 
-    return withCommerceDatabase((db) => run(db, getSelectedUser(db, userId)));
-  } catch (error) {
-    return actionFailure(error);
-  }
-}
-
-export async function selectUserAction(userId: string): Promise<PurchaseActionResult> {
-  try {
-    const cookieStore = await cookies();
-    const state = withCommerceDatabase((db) => {
-      const user = assertUser(db, userId);
-      return getPurchaseState(db, user);
-    });
-
-    cookieStore.set(SELECTED_USER_COOKIE, state.user.id, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 30,
-    });
-
-    return { ok: true, state };
+    return withCommerceDatabase((db) => run(db, getBrowserCustomer(db, token)));
   } catch (error) {
     return actionFailure(error);
   }

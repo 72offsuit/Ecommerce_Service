@@ -1,16 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
-import { getCustomerById, listCustomers } from "./customers";
+import { findBrowserCustomer } from "./browser-session";
 import { CommerceError } from "./errors";
 
-export const SELECTED_USER_COOKIE = "commerce-test-user";
+export const BROWSER_SESSION_COOKIE = "commerce-browser-session";
+export const BROWSER_SESSION_MAX_AGE = 60 * 60 * 24 * 365;
 
-export function getSelectedUser(db: DatabaseSync, selectedUserId?: string) {
-  const user = (selectedUserId ? getCustomerById(db, selectedUserId) : null)
-    ?? listCustomers(db)[0];
-
-  if (!user) {
-    throw new CommerceError("선택할 수 있는 테스트 사용자가 없습니다.");
-  }
-
-  return user;
+export function getBrowserCustomer(db: DatabaseSync, token: string | undefined) {
+  const customer = findBrowserCustomer(db, token);
+  if (!customer) throw new CommerceError("고객 세션을 확인하지 못했습니다. 새로고침해 주세요.");
+  return customer;
 }

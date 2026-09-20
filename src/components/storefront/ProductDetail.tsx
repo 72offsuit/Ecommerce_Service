@@ -26,7 +26,6 @@ export default function ProductDetail({ product }: { product: PurchaseProduct })
       </nav>
       <article className={styles.detail}>
         <div className={styles.detailMedia}>
-          <span className={styles.recommendationBadge}>오늘의 추천</span>
           <ProductImage product={product} />
           <p className={styles.imageCaption}>상품 이미지는 실제 상품 사진이 아닌 예시입니다.</p>
         </div>
@@ -39,7 +38,6 @@ export default function ProductDetail({ product }: { product: PurchaseProduct })
           </header>
           <dl className={styles.productFacts}>
             <div><dt>배송비</dt><dd>할인 전 상품 금액 {formatWon(state.cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송 · 미만 {formatWon(state.cart.shippingPolicy.feeKrw)}</dd></div>
-            <div><dt>주문 안내</dt><dd>모의 주문으로 진행되며 실제 결제는 발생하지 않습니다.</dd></div>
           </dl>
           <div className={styles.purchasePanel}>
             <div className={styles.quantityRow}>
