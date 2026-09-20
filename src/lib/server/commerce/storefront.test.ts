@@ -1,4 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +16,14 @@ const userA = "test-user-1";
 const userB = "test-user-2";
 const appleId = "dummyjson-16";
 const chickenId = "dummyjson-19";
+const tokenA = "a".repeat(43);
+const tokenB = "b".repeat(43);
+const tokenExtra = "c".repeat(43);
+
+function mapSession(db: DatabaseSync, token: string, userId: string) {
+  db.prepare("INSERT INTO browser_sessions (token_hash, user_id) VALUES (?, ?)")
+    .run(createHash("sha256").update(token).digest("hex"), userId);
+}
 
 function expectPlainSerializable(value: unknown): void {
   expect(JSON.parse(JSON.stringify(value))).toEqual(value);
@@ -34,6 +44,10 @@ describe("스토어 페이지 조회", () => {
   beforeEach(() => {
     directory = mkdtempSync(join(tmpdir(), "commerce-storefront-"));
     vi.stubEnv("ECOMMERCE_DB_PATH", join(directory, "commerce.sqlite"));
+    withCommerceDatabase((db) => {
+      mapSession(db, tokenA, userA);
+      mapSession(db, tokenB, userB);
+    });
   });
 
   afterEach(() => {
@@ -43,17 +57,11 @@ describe("스토어 페이지 조회", () => {
 
   it("사용자와 장바구니의 모든 중첩 객체를 일반 객체로 반환한다", () => {
     withCommerceDatabase((db) => addToCart(db, userA, appleId, 2));
-    const data = getStorefrontData(userA);
+    const data = getStorefrontData(tokenA);
 
-    expect(data.users).toEqual(expect.arrayContaining([
-      { id: userA, name: "테스트 사용자 A" },
-      { id: userB, name: "테스트 사용자 B" },
-    ]));
-    for (const user of [...data.users, data.initialState.user]) {
-      expect(Object.keys(user).sort()).toEqual(["id", "name"]);
-    }
+    expect(Object.keys(data.initialState.user).sort()).toEqual(["id", "name"]);
     expect(data.initialState).toMatchObject({
-      user: { id: userA, name: "테스트 사용자 A" },
+      user: { id: userA, name: "고객 A" },
       coupons: [],
       cart: {
         items: [{ productId: appleId, quantity: 2, lineTotalKrw: 7800 }],
@@ -73,7 +81,7 @@ describe("스토어 페이지 조회", () => {
       setCartCoupon(db, userB, "fixed-3000");
     });
 
-    expect(getStorefrontData(userB).initialState).toMatchObject({
+    expect(getStorefrontData(tokenB).initialState).toMatchObject({
       user: { id: userB },
       coupons: [
         { coupon: { id: "fixed-3000", kind: "fixed", amountKrw: 3000 }, applicable: true },
@@ -86,20 +94,19 @@ describe("스토어 페이지 조회", () => {
         selectedCoupon: { coupon: { id: "fixed-3000" }, applicable: true },
       },
     });
-    expectPlainSerializable(getStorefrontData(userB));
+    expectPlainSerializable(getStorefrontData(tokenB));
   });
 
-  it("쿠키가 없거나 오래된 사용자 ID이면 첫 사용자를 선택하며 사용자별 장바구니를 구분한다", () => {
+  it("세션이 없거나 예전 사용자 ID이면 조회를 거부하고 고객별 장바구니를 구분한다", () => {
     withCommerceDatabase((db) => {
       addToCart(db, userA, appleId, 1);
       addToCart(db, userB, chickenId, 2);
     });
 
-    expect(getStorefrontData().initialState.user.id).toBe(userA);
-    expect(getStorefrontData("old-user").initialState).toMatchObject({
-      user: { id: userA }, cart: { totalKrw: 6900 },
-    });
-    expect(getStorefrontData(userB).initialState).toMatchObject({
+    expect(() => getStorefrontData(undefined)).toThrow("고객 세션을 확인하지 못했습니다");
+    expect(() => getStorefrontData(userA)).toThrow("고객 세션을 확인하지 못했습니다");
+    expect(getStorefrontData(tokenA).initialState.cart.totalKrw).toBe(6900);
+    expect(getStorefrontData(tokenB).initialState).toMatchObject({
       user: { id: userB }, cart: { totalKrw: 18800 },
     });
   });
@@ -133,12 +140,12 @@ describe("스토어 페이지 조회", () => {
       return checkout(db, userA);
     });
 
-    expect(getOrderForUser(userA, order.id)).toEqual(order);
-    expect(getOrderForUser(undefined, order.id)).toEqual(order);
-    expect(getOrderForUser("old-user", order.id)).toEqual(order);
-    expect(getOrderForUser(userB, order.id)).toBeNull();
-    expect(getOrderForUser(userA, "missing-order")).toBeNull();
-    expectPlainSerializable(getOrderForUser(userA, order.id));
+    expect(getOrderForUser(tokenA, order.id)).toEqual(order);
+    expect(() => getOrderForUser(undefined, order.id)).toThrow("고객 세션을 확인하지 못했습니다");
+    expect(() => getOrderForUser(userA, order.id)).toThrow("고객 세션을 확인하지 못했습니다");
+    expect(getOrderForUser(tokenB, order.id)).toBeNull();
+    expect(getOrderForUser(tokenA, "missing-order")).toBeNull();
+    expectPlainSerializable(getOrderForUser(tokenA, order.id));
   });
 
   it("추가 고객을 식별자로 조회하고 해당 고객의 장바구니와 주문만 반환한다", () => {
@@ -148,19 +155,19 @@ describe("스토어 페이지 조회", () => {
         name: "추가 고객",
         signupDate: "2026-09-01T00:00:00+09:00",
       });
+      mapSession(db, tokenExtra, customer.id);
       addToCart(db, customer.id, appleId, 1);
       const order = checkout(db, customer.id);
       addToCart(db, customer.id, chickenId, 2);
       return { customer, order };
     });
 
-    const data = getStorefrontData(customer.id);
-    expect(data.users).toContainEqual({ id: customer.id, name: customer.name });
+    const data = getStorefrontData(tokenExtra);
     expect(data.initialState.user).toEqual({ id: customer.id, name: customer.name });
     expect(data.initialState.cart.items).toMatchObject([{ productId: chickenId, quantity: 2 }]);
-    expect(getStorefrontData(userA).initialState.cart.items).toEqual([]);
-    expect(getOrderForUser(customer.id, order.id)).toEqual(order);
-    expect(getOrderForUser(userA, order.id)).toBeNull();
+    expect(getStorefrontData(tokenA).initialState.cart.items).toEqual([]);
+    expect(getOrderForUser(tokenExtra, order.id)).toEqual(order);
+    expect(getOrderForUser(tokenA, order.id)).toBeNull();
     expectPlainSerializable(data);
   });
 
@@ -178,12 +185,12 @@ describe("스토어 페이지 조회", () => {
 
     expect(getProduct(appleId)).toMatchObject({ name: "변경된 사과", priceKrw: 9000 });
     expect(getProducts()).toHaveLength(40);
-    expect(getStorefrontData(userB).initialState).toMatchObject({
+    expect(getStorefrontData(tokenB).initialState).toMatchObject({
       user: { id: userB, name: "변경된 사용자" },
       cart: { items: [{ productId: chickenId, quantity: 3 }], totalKrw: 26700 },
     });
-    expect(getOrderForUser(userA, order.id)).toEqual(order);
-    expect(getOrderForUser(userA, order.id)?.items[0]).toMatchObject({
+    expect(getOrderForUser(tokenA, order.id)).toEqual(order);
+    expect(getOrderForUser(tokenA, order.id)?.items[0]).toMatchObject({
       name: "사과", unitPriceKrw: 3900, quantity: 2,
     });
     withCommerceDatabase((db) => {
@@ -204,8 +211,8 @@ describe("스토어 페이지 조회", () => {
         .run("변경된 쿠폰", 1000, "fixed-3000");
     });
 
-    expect(getOrderForUser(userB, order.id)).toEqual(order);
-    expect(getOrderForUser(userB, order.id)).toMatchObject({
+    expect(getOrderForUser(tokenB, order.id)).toEqual(order);
+    expect(getOrderForUser(tokenB, order.id)).toMatchObject({
       subtotalKrw: 31200,
       discountKrw: 3000,
       shippingKrw: 3000,

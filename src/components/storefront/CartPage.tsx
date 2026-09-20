@@ -101,7 +101,7 @@ export default function CartPage() {
             </p>
             <StoreLink href="/checkout" variant="primary" locked={interactionLocked || hasInactiveProduct}>주문 확인하기</StoreLink>
             {hasInactiveProduct ? <p className={styles.unavailable}>판매중단 상품을 삭제한 뒤 주문해 주세요.</p> : null}
-            <p className={styles.muted}>다음 단계에서 상품과 금액을 확인한 뒤 모의 주문을 진행합니다.</p>
+            <p className={styles.muted}>다음 단계에서 상품과 금액을 다시 확인해 주세요.</p>
           </aside>
         </div>
       )}

@@ -8,7 +8,7 @@ import { MAX_ITEM_QUANTITY, MIN_ITEM_QUANTITY } from "./quantity.ts";
 export function assertUser(db: DatabaseSync, userId: string): Customer {
   const user = getCustomerById(db, userId);
   if (!user) {
-    throw new CommerceError("테스트 사용자를 다시 선택해 주세요.");
+    throw new CommerceError("고객 정보를 확인할 수 없습니다. 새로고침 후 다시 시도해 주세요.");
   }
   return user;
 }

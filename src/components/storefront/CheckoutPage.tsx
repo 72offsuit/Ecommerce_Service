@@ -132,15 +132,7 @@ export default function CheckoutPage() {
             </section>
             <section>
               <div className={styles.sectionHeading}><h2>주문자 정보</h2></div>
-              <dl className={styles.details}><div><dt>테스트 사용자</dt><dd>{user.name}</dd></div></dl>
-            </section>
-            <section>
-              <div className={styles.sectionHeading}><h2>배송 및 결제 안내</h2></div>
-              <dl className={styles.details}>
-                <div><dt>배송비</dt><dd>{cart.shippingKrw === 0 ? "무료배송" : formatWon(cart.shippingKrw)}</dd></div>
-                <div><dt>배송지</dt><dd>모의 주문으로 배송지를 입력하지 않습니다.</dd></div>
-                <div><dt>결제 방식</dt><dd>모의 결제 · 실제 결제가 이루어지지 않습니다.</dd></div>
-              </dl>
+              <dl className={styles.details}><div><dt>주문 고객</dt><dd>{user.name}</dd></div></dl>
             </section>
           </div>
           <aside className={styles.summary} aria-label="주문 금액 요약">
@@ -153,7 +145,7 @@ export default function CheckoutPage() {
             </dl>
             <p className={styles.muted}>할인 전 상품 금액 {formatWon(cart.shippingPolicy.freeShippingThresholdKrw)} 이상 무료배송</p>
             <ActionButton locked={interactionLocked || hasInactiveProduct} aria-busy={checkoutPending || undefined} onClick={() => runAction(placeOrder, "checkout")}>
-              모의 주문하기
+              주문하기
             </ActionButton>
             {hasInactiveProduct ? <p className={styles.unavailable}>판매중단 상품을 장바구니에서 삭제해 주세요.</p> : null}
             <p className={styles.muted}>상품과 수량을 확인해 주세요. 주문이 완료되면 장바구니가 비워집니다.</p>

@@ -9,6 +9,11 @@ export const schema = `
     signup_date TEXT
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS browser_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL UNIQUE REFERENCES users(id)
+  ) STRICT;
+
   CREATE TABLE IF NOT EXISTS customer_id_sequence (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     last_value INTEGER NOT NULL CHECK (last_value BETWEEN 0 AND 99999999)

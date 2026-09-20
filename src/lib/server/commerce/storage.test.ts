@@ -100,9 +100,9 @@ describe("커머스 데이터 저장", () => {
     expect(productColumns.find(({ name }) => name === "active_status")?.notnull).toBe(1);
     expect(productColumns.some(({ name }) => name === "gross_margin")).toBe(false);
     expect(listCustomers(db).map(({ id, name }) => ({ id, name }))).toEqual([
-      { id: userA, name: "테스트 사용자 A" },
-      { id: userB, name: "테스트 사용자 B" },
-      { id: "test-user-3", name: "테스트 사용자 C" },
+      { id: userA, name: "고객 A" },
+      { id: userB, name: "고객 B" },
+      { id: "test-user-3", name: "고객 C" },
     ]);
     expect(listOrders(db, userA)).toEqual([]);
     expect(getCart(db, userA)).toEqual([]);

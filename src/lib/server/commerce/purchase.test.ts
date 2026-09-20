@@ -267,7 +267,7 @@ describe("서버 구매 규칙", () => {
   );
 
   it("없는 사용자와 상품 및 담기지 않은 항목의 수량 변경을 거부한다", () => {
-    expect(assertUser(db, userA)).toMatchObject({ id: userA, name: "테스트 사용자 A" });
+    expect(assertUser(db, userA)).toMatchObject({ id: userA, name: "고객 A" });
     expect(() => getCartSummary(db, "missing-user")).toThrow(CommerceError);
     expect(() => checkout(db, "missing-user")).toThrow(CommerceError);
     for (const mutate of [addToCart, updateCartQuantity]) {

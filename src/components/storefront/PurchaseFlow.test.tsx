@@ -65,12 +65,10 @@ function makeDiscountedState(): PurchaseState {
 
 function setContext(overrides: Partial<ReturnType<typeof useStorefront>> = {}) {
   const value: ReturnType<typeof useStorefront> = {
-    users,
     state: makeState(),
     interactionLocked: false,
     error: undefined,
     notice: undefined,
-    selectUser: vi.fn().mockResolvedValue(undefined),
     addItem: vi.fn().mockResolvedValue(undefined),
     setQuantity: vi.fn().mockResolvedValue(undefined),
     removeItem: vi.fn().mockResolvedValue(undefined),
@@ -94,7 +92,7 @@ describe("장바구니 페이지", () => {
     expect(screen.getByRole("heading", { level: 1, name: "장바구니" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: productName })).toHaveAttribute("href", "/products/apple");
     expect(screen.getByRole("link", { name: "주문 확인하기" })).toHaveAttribute("href", "/checkout");
-    expect(screen.queryByRole("button", { name: "모의 주문하기" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "주문하기" })).not.toBeInTheDocument();
     const item = screen.getByRole("article", { name: `${productName} 장바구니` });
     expect(within(item).getByText("13,800원")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: `${productName} 수량 늘리기` }));
@@ -196,13 +194,11 @@ describe("주문 확인 페이지", () => {
     expect(screen.getByRole("heading", { level: 1, name: "주문 확인" })).toBeInTheDocument();
     expect(screen.getByText("사용자 A")).toBeInTheDocument();
     expect(screen.getByText("할인 전 상품 금액 40,000원 이상 무료배송")).toBeInTheDocument();
-    expect(screen.getByText("모의 주문으로 배송지를 입력하지 않습니다.")).toBeInTheDocument();
-    expect(screen.getByText("모의 결제 · 실제 결제가 이루어지지 않습니다.")).toBeInTheDocument();
     expect(screen.getByText("사용 가능한 쿠폰이 없습니다.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "장바구니 수정하기" })).toHaveAttribute("href", "/cart");
     expect(screen.queryByRole("button", { name: `${productName} 수량 늘리기` })).not.toBeInTheDocument();
     expect(within(screen.getByRole("article", { name: `${productName} 주문 상품` })).getByText("2개")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "모의 주문하기" }));
+    await user.click(screen.getByRole("button", { name: "주문하기" }));
     expect(context.placeOrder).toHaveBeenCalledTimes(1);
   });
 
@@ -211,7 +207,7 @@ describe("주문 확인 페이지", () => {
     const request = new Promise<void>((done) => { resolve = done; });
     const context = setContext({ state: makeDiscountedState(), placeOrder: vi.fn().mockReturnValue(request) });
     const { rerender } = render(<CheckoutPage />);
-    const orderButton = screen.getByRole("button", { name: "모의 주문하기" });
+    const orderButton = screen.getByRole("button", { name: "주문하기" });
     const editLink = screen.getByRole("link", { name: "장바구니 수정하기" });
 
     fireEvent.click(orderButton);
@@ -220,7 +216,7 @@ describe("주문 확인 페이지", () => {
 
     setContext({ state: makeDiscountedState(), interactionLocked: true, placeOrder: context.placeOrder });
     rerender(<CheckoutPage />);
-    expect(screen.getByRole("button", { name: "모의 주문하기" })).toBe(orderButton);
+    expect(screen.getByRole("button", { name: "주문하기" })).toBe(orderButton);
     expect(screen.getByRole("link", { name: "장바구니 수정하기" })).toBe(editLink);
     expect(editLink).toHaveAttribute("aria-disabled", "true");
     for (const radio of screen.getAllByRole("radio")) {
@@ -281,7 +277,7 @@ describe("주문 확인 페이지", () => {
     await user.click(fixed);
     expect(context.setCoupon).not.toHaveBeenCalled();
     expect(screen.getByRole("radio", { name: "쿠폰 사용 안 함" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "모의 주문하기" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "주문하기" })).not.toHaveAttribute("aria-disabled", "true");
   });
 
   it("기간 밖 쿠폰의 한국시간 조건과 사유를 표시하고 기존 선택을 유지한다", () => {
@@ -309,7 +305,7 @@ describe("주문 확인 페이지", () => {
     expect(timed).toHaveAttribute("aria-describedby", "coupon-coupon-fixed-3000-validity coupon-coupon-fixed-3000-reason");
     expect(screen.getByText("사용 기간 2026. 09. 15. 00:30 ~ 2026. 09. 29. 00:30")).toBeInTheDocument();
     expect(screen.getByText("사용 기간이 지난 쿠폰입니다.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "모의 주문하기" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "주문하기" })).not.toHaveAttribute("aria-disabled", "true");
     const summary = screen.getByRole("complementary", { name: "주문 금액 요약" });
     expect(within(summary).getByText("16,800원")).toBeInTheDocument();
   });
@@ -318,7 +314,7 @@ describe("주문 확인 페이지", () => {
     setContext({ state: makeState(0) });
     render(<CheckoutPage />);
     expect(screen.getByText("주문할 상품이 없습니다.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "모의 주문하기" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "주문하기" })).not.toBeInTheDocument();
   });
 
   it("판매중단 상품을 표시하고 주문 실행을 막는다", async () => {
@@ -328,7 +324,7 @@ describe("주문 확인 페이지", () => {
 
     expect(screen.getByText("판매중단")).toBeInTheDocument();
     expect(screen.getByText("판매중단 상품을 장바구니에서 삭제해 주세요.")).toBeInTheDocument();
-    const orderButton = screen.getByRole("button", { name: "모의 주문하기" });
+    const orderButton = screen.getByRole("button", { name: "주문하기" });
     expect(orderButton).toHaveAttribute("aria-disabled", "true");
     await user.click(orderButton);
     expect(context.placeOrder).not.toHaveBeenCalled();
