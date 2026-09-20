@@ -309,6 +309,24 @@ test("서로 다른 브라우저의 장바구니와 주문을 격리하고 새�
   }
 });
 
+test("동시 새 방문 요청마다 고객 세션을 발급한다", async ({ browser, baseURL }, testInfo) => {
+  const contexts = await Promise.all(
+    Array.from({ length: 4 }, () => browser.newContext({ baseURL })),
+  );
+  try {
+    const pages = await Promise.all(contexts.map((context) => context.newPage()));
+    const responses = await Promise.all(pages.map((page) => page.goto("/cart")));
+    expect(responses.map((response) => response?.status())).toEqual([200, 200, 200, 200]);
+
+    const customerIds = await Promise.all(
+      contexts.map((context) => browserUserId(context, testInfo.config.metadata.databasePath)),
+    );
+    expect(new Set(customerIds).size).toBe(contexts.length);
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+});
+
 test("구형 선택 쿠키를 무시하고 새 방문 고객의 장바구니를 만든다", async ({ page, context, baseURL }, testInfo) => {
   const legacyUserId = "test-user-1";
   const db = openDatabase(testInfo.config.metadata.databasePath);
