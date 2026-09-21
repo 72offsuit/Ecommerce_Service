@@ -15,7 +15,7 @@ import { getSelectedCoupon, listCouponsForUser, setCartCoupon } from "./coupons"
 import { openDatabase, resolveDatabasePath } from "./database";
 import { initializeDatabase } from "./initialize";
 import type { NewOrder } from "./models";
-import { getOrder, listOrders, saveOrder } from "./orders";
+import { getOrder, getOrderCostItems, listOrders, saveOrder } from "./orders";
 import {
   calculateGrossMargin,
   calculateUnitCost,
@@ -98,6 +98,8 @@ describe("커머스 데이터 저장", () => {
     expect(productColumns.find(({ name }) => name === "category")?.notnull).toBe(1);
     expect(productColumns.find(({ name }) => name === "unit_cost_krw")?.notnull).toBe(1);
     expect(productColumns.find(({ name }) => name === "active_status")?.notnull).toBe(1);
+    const orderItemColumns = db.prepare("PRAGMA table_info(order_items)").all() as { name: string; notnull: number }[];
+    expect(orderItemColumns.find(({ name }) => name === "unit_cost_krw")?.notnull).toBe(1);
     expect(productColumns.some(({ name }) => name === "gross_margin")).toBe(false);
     expect(listCustomers(db).map(({ id, name }) => ({ id, name }))).toEqual([
       { id: userA, name: "고객 A" },
@@ -314,6 +316,12 @@ describe("커머스 데이터 저장", () => {
     expect(() => db.prepare(
       "UPDATE orders SET subtotal_krw = -1 WHERE id = 'legacy-order-1'",
     ).run()).toThrow();
+    expect(() => saveOrder(db, {
+      ...orderInput("legacy-user"),
+      items: [{ productId: "legacy-product", name: "기존 상품", unitPriceKrw: 5000, quantity: 1 }],
+    })).toThrow("상품 원가가 필요합니다.");
+    expect(db.prepare("SELECT COUNT(*) AS count FROM orders WHERE user_id = 'legacy-user'")
+      .get()?.count).toBe(2);
   });
 
   it("쿠폰 테이블이 없는 기존 DB에 기능을 추가하고 장바구니와 주문을 보존한다", () => {
@@ -323,6 +331,8 @@ describe("커머스 데이터 저장", () => {
       DROP TABLE order_coupon_snapshots;
       DROP TABLE cart_coupons;
       DROP TABLE user_coupons;
+      DROP TABLE marketing_cost_entries;
+      DROP TABLE marketing_campaigns;
       DROP TABLE coupons;
     `);
 
@@ -372,6 +382,8 @@ describe("커머스 데이터 저장", () => {
       SELECT id, name, kind, amount_krw, rate_bps FROM coupons WHERE id != 'fixed-7000';
       DROP TABLE cart_coupons;
       DROP TABLE user_coupons;
+      DROP TABLE marketing_cost_entries;
+      DROP TABLE marketing_campaigns;
       DROP TABLE coupons;
       ALTER TABLE old_coupons RENAME TO coupons;
     `);
@@ -461,14 +473,27 @@ describe("커머스 데이터 저장", () => {
     expect(getOrder(db, userA, "missing-order")).toBeNull();
   });
 
-  it("주문 당시 상품 이름과 단가를 보존하고 장바구니를 비우지 않는다", () => {
+  it("주문 당시 상품 이름과 단가 및 원가를 보존하고 장바구니를 비우지 않는다", () => {
     saveCartItem(db, userA, appleId, 2);
+    db.prepare("UPDATE products SET unit_cost_krw = 2500 WHERE id = ?").run(appleId);
     const order = saveOrder(db, orderInput());
-    db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
-      .run("새 사과", 9000, appleId);
+    db.prepare("UPDATE products SET name = ?, price_krw = ?, unit_cost_krw = ? WHERE id = ?")
+      .run("새 사과", 9000, 5000, appleId);
 
     expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(order.items[0]).not.toHaveProperty("unitCostKrw");
+    expect(getOrderCostItems(db, order.id)).toContainEqual({
+      productId: appleId, name: "사과", unitPriceKrw: 3900, unitCostKrw: 2500, quantity: 2,
+    });
     expect(getCart(db, userA)).toEqual([{ userId: userA, productId: appleId, quantity: 2 }]);
+  });
+
+  it("주문 원가 제약을 강제한다", () => {
+    const order = saveOrder(db, orderInput());
+    expect(() => db.prepare("UPDATE order_items SET unit_cost_krw = NULL WHERE order_id = ?")
+      .run(order.id)).toThrow();
+    expect(() => db.prepare("UPDATE order_items SET unit_cost_krw = -1 WHERE order_id = ?")
+      .run(order.id)).toThrow();
   });
 
   it("두 번째 주문 항목 실패 시 주문과 첫 항목을 모두 롤백한다", () => {

@@ -5,6 +5,7 @@ import { schema } from "./schema.ts";
 import { seedCoupons, seedProducts, seedUserCoupons } from "./seed-data.ts";
 import { initializeEventIds } from "./event-ids.ts";
 import { initializeEventLog } from "./event-log.ts";
+import { initializeSeedCouponCampaignCosts } from "./marketing-costs.ts";
 
 export function initializeDatabase(db: DatabaseSync): void {
   db.exec("BEGIN IMMEDIATE");
@@ -160,6 +161,8 @@ export function initializeDatabase(db: DatabaseSync): void {
         validityDays === null ? null : new Date(seededAt.getTime() + validityDays * 86400000).toISOString(),
       );
     }
+
+    initializeSeedCouponCampaignCosts(db, seedCoupons, seededAt);
 
     const insertUserCoupon = db.prepare(`
       INSERT INTO user_coupons (user_id, coupon_id) VALUES (?, ?)

@@ -3,6 +3,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { NewOrder, Order, OrderCoupon, OrderItem, ShippingPolicy } from "./models.ts";
 import { assertAmount } from "./validation.ts";
 
+export type OrderCostItem = OrderItem & { unitCostKrw: number };
+
 type OrderRecord = Pick<Order, "id" | "userId" | "createdAt" | "totalKrw"> & {
   subtotalKrw: number | null;
   discountKrw: number | null;
@@ -36,6 +38,14 @@ function getOrderItems(db: DatabaseSync, orderId: string): OrderItem[] {
     SELECT product_id AS productId, name, unit_price_krw AS unitPriceKrw, quantity
     FROM order_items WHERE order_id = ? ORDER BY product_id
   `).all(orderId) as OrderItem[];
+}
+
+export function getOrderCostItems(db: DatabaseSync, orderId: string): OrderCostItem[] {
+  return db.prepare(`
+    SELECT product_id AS productId, name, unit_price_krw AS unitPriceKrw,
+      unit_cost_krw AS unitCostKrw, quantity
+    FROM order_items WHERE order_id = ? ORDER BY product_id
+  `).all(orderId) as OrderCostItem[];
 }
 
 function getOrderCoupon(
@@ -188,12 +198,24 @@ export function saveOrder(db: DatabaseSync, input: NewOrder, now = new Date()): 
       input.shippingPolicy.qualificationBasis,
     );
 
-    const insertItem = db.prepare(`
-      INSERT INTO order_items (order_id, product_id, name, unit_price_krw, quantity)
-      VALUES (?, ?, ?, ?, ?)
+    const getProductCost = db.prepare(`
+      SELECT unit_cost_krw AS unitCostKrw FROM products WHERE id = ?
     `);
-    for (const item of input.items) {
-      insertItem.run(id, item.productId, item.name, item.unitPriceKrw, item.quantity);
+    const items = input.items.map((item) => {
+      const product = getProductCost.get(item.productId) as { unitCostKrw: number | null } | undefined;
+      if (product?.unitCostKrw === null || product === undefined) {
+        throw new Error("상품 원가가 필요합니다.");
+      }
+      return { ...item, unitCostKrw: assertAmount(product.unitCostKrw) };
+    });
+    const insertItem = db.prepare(`
+      INSERT INTO order_items (order_id, product_id, name, unit_price_krw, unit_cost_krw, quantity)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    for (const item of items) {
+      insertItem.run(
+        id, item.productId, item.name, item.unitPriceKrw, item.unitCostKrw, item.quantity,
+      );
     }
 
     if (input.coupon && discountKrw > 0) {

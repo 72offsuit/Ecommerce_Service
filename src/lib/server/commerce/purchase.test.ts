@@ -10,7 +10,7 @@ import { getSelectedCoupon, listCouponsForUser, setCartCoupon } from "./coupons"
 import { openDatabase } from "./database";
 import { CommerceError } from "./errors";
 import { initializeDatabase } from "./initialize";
-import { getOrder, listOrders } from "./orders";
+import { getOrder, getOrderCostItems, listOrders } from "./orders";
 import { addToCart, checkout, getCartSummary, removeFromCart, updateCartQuantity } from "./purchase";
 import { assertUser } from "./validation";
 
@@ -300,11 +300,11 @@ describe("서버 구매 규칙", () => {
     expect(removeFromCart(db, userA, appleId).items).toEqual([]);
   });
 
-  it("주문 시점의 이름과 단가를 저장하고 해당 사용자 장바구니만 비운다", () => {
+  it("주문 시점의 이름과 단가 및 원가를 저장하고 해당 사용자 장바구니만 비운다", () => {
     addToCart(db, userA, appleId, 2);
     addToCart(db, userB, chickenId, 1);
-    db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
-      .run("새 사과", 4500, appleId);
+    db.prepare("UPDATE products SET name = ?, price_krw = ?, unit_cost_krw = ? WHERE id = ?")
+      .run("새 사과", 4500, 2500, appleId);
     const order = checkout(db, userA);
 
     expect(order).toMatchObject({
@@ -312,6 +312,10 @@ describe("서버 구매 규칙", () => {
       totalKrw: 12000,
       items: [{ productId: appleId, name: "새 사과", unitPriceKrw: 4500, quantity: 2 }],
     });
+    expect(order.items[0]).not.toHaveProperty("unitCostKrw");
+    expect(getOrderCostItems(db, order.id)).toEqual([
+      { productId: appleId, name: "새 사과", unitPriceKrw: 4500, unitCostKrw: 2500, quantity: 2 },
+    ]);
     expect(order.id).toMatch(/^[0-9a-f-]{36}$/i);
     expect(new Date(order.createdAt).toISOString()).toBe(order.createdAt);
     expect(getCart(db, userA)).toEqual([]);
@@ -319,11 +323,12 @@ describe("서버 구매 규칙", () => {
     expect(listOrders(db, userB)).toEqual([]);
     expect(getOrder(db, userB, order.id)).toBeNull();
 
-    db.prepare("UPDATE products SET name = ?, price_krw = ? WHERE id = ?")
-      .run("또 바뀐 사과", 5000, appleId);
+    db.prepare("UPDATE products SET name = ?, price_krw = ?, unit_cost_krw = ? WHERE id = ?")
+      .run("또 바뀐 사과", 5000, 3500, appleId);
     db.close();
     db = openDatabase(databasePath);
     expect(getOrder(db, userA, order.id)).toEqual(order);
+    expect(getOrderCostItems(db, order.id)[0].unitCostKrw).toBe(2500);
     expect(getCart(db, userA)).toEqual([]);
     expect(getCart(db, userB)[0].quantity).toBe(1);
   });
