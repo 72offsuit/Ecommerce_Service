@@ -55,6 +55,28 @@ export const schema = `
     )
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS marketing_campaigns (
+    id TEXT PRIMARY KEY,
+    coupon_id TEXT UNIQUE REFERENCES coupons(id),
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  ) STRICT;
+
+  CREATE TABLE IF NOT EXISTS marketing_cost_entries (
+    id TEXT PRIMARY KEY,
+    campaign_id TEXT NOT NULL REFERENCES marketing_campaigns(id),
+    kind TEXT NOT NULL CHECK (kind IN ('campaign_fixed', 'message_sent')),
+    source_id TEXT NOT NULL,
+    amount_krw INTEGER NOT NULL CHECK (amount_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    policy_version TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    UNIQUE (kind, source_id),
+    CHECK (kind != 'campaign_fixed' OR source_id = campaign_id)
+  ) STRICT;
+
+  CREATE INDEX IF NOT EXISTS marketing_cost_entries_by_campaign
+    ON marketing_cost_entries(campaign_id, occurred_at);
+
   CREATE TABLE IF NOT EXISTS user_coupons (
     user_id TEXT NOT NULL REFERENCES users(id),
     coupon_id TEXT NOT NULL REFERENCES coupons(id),
@@ -84,6 +106,7 @@ export const schema = `
     product_id TEXT NOT NULL REFERENCES products(id),
     name TEXT NOT NULL,
     unit_price_krw INTEGER NOT NULL CHECK (unit_price_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
+    unit_cost_krw INTEGER NOT NULL CHECK (unit_cost_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
     quantity INTEGER NOT NULL CHECK (quantity BETWEEN ${MIN_ITEM_QUANTITY} AND ${MAX_ITEM_QUANTITY}),
     PRIMARY KEY (order_id, product_id)
   ) STRICT;

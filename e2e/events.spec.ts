@@ -164,11 +164,11 @@ test("신규 고객의 검색부터 쿠폰 구매까지 이벤트를 순서와 �
     [event, index] = eventAfter(records, "coupon_use", index);
     expect(event).toMatchObject({
       coupon_id: couponId, campaign_id: campaignId,
-      order_id: orderId, order_amount: order.subtotalKrw - order.discountKrw,
+      order_id: orderId, order_amount: order.subtotalKrw,
     });
     [event, index] = eventAfter(records, "purchase", index);
     expect(event).toMatchObject({
-      order_id: orderId, order_amount: 3510, coupon_id: couponId, campaign_id: campaignId,
+      order_id: orderId, order_amount: 3900, coupon_id: couponId, campaign_id: campaignId,
     });
     [event] = eventAfter(records, "page_view", index);
     expect(event.page_type).toBe("complete");

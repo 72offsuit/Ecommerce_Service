@@ -76,7 +76,7 @@ export function recordPageVisit(db: DatabaseSync, userId: string, pathname: stri
           event_type: "checkout_start",
           page_type: "checkout",
           order_id: orderId,
-          order_amount: cart.subtotalKrw - cart.discountKrw,
+          order_amount: cart.subtotalKrw,
           ...(selectedCouponId ? { coupon_id: selectedCouponId } : {}),
         });
       }
@@ -130,7 +130,7 @@ export function recordPurchase(db: DatabaseSync, userId: string, order: Order): 
   withImmediateTransaction(db, () => {
     const customerId = customerIdFor(db, userId);
     const orderId = bindPurchaseOrderId(db, customerId, order.id);
-    const orderAmount = order.subtotalKrw! - order.discountKrw!;
+    const orderAmount = order.subtotalKrw!;
     const events: CommerceEventPayload[] = [];
     let couponId: string | undefined;
     let campaignId: string | undefined;
