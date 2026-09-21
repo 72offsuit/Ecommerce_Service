@@ -5,6 +5,7 @@
   "scripts": {
     "db:init": "node scripts/init-db.mts",
     "events:export": "node scripts/export-events.mts",
+    "catalog:export": "node scripts/export-catalog.mts",
     "economics:check-policy": "node scripts/check-economic-policy.mjs",
     "economics:report": "node scripts/report-contribution.mts",
     "tokens:generate": "node scripts/design-tokens.mjs",
