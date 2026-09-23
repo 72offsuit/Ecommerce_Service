@@ -9,9 +9,11 @@ import { openDatabase } from "./database";
 import { initializeDatabase } from "./initialize";
 import {
   CAMPAIGN_FIXED_COST_KRW,
+  ensureMarketingCampaign,
   listMarketingCostEntries,
   MARKETING_COST_POLICY_VERSION,
   MESSAGE_COST_KRW,
+  recordMessageSentCost,
 } from "./marketing-costs";
 import { seedCoupons } from "./seed-data";
 
@@ -61,21 +63,41 @@ describe("마케팅 비용 원장", () => {
   it("동일한 비용 원인의 중복 기록을 거부한다", () => {
     initializeDatabase(db);
     const campaignId = `seed-coupon:${seedCoupons[0].id}`;
-    const insertMessageCost = db.prepare(`
-      INSERT INTO marketing_cost_entries (
-        id, campaign_id, kind, source_id, amount_krw, policy_version, occurred_at
-      ) VALUES (?, ?, 'message_sent', ?, ?, ?, ?)
-    `);
+    const now = new Date("2026-09-23T00:00:00.000Z");
 
-    insertMessageCost.run(
-      "message-cost:example", campaignId, "message:example",
-      MESSAGE_COST_KRW, MARKETING_COST_POLICY_VERSION, new Date().toISOString(),
-    );
-    expect(() => insertMessageCost.run(
-      "message-cost:duplicate", campaignId, "message:example",
-      MESSAGE_COST_KRW, MARKETING_COST_POLICY_VERSION, new Date().toISOString(),
-    )).toThrow();
+    recordMessageSentCost(db, campaignId, "message:example", now);
+    expect(() => recordMessageSentCost(db, campaignId, "message:example", now)).toThrow();
     expect(listMarketingCostEntries(db).filter(({ kind }) => kind === "message_sent"))
-      .toHaveLength(1);
+      .toEqual([expect.objectContaining({
+        campaignId,
+        sourceId: "message:example",
+        amountKrw: MESSAGE_COST_KRW,
+        policyVersion: MARKETING_COST_POLICY_VERSION,
+        occurredAt: now.toISOString(),
+      })]);
+  });
+
+  it("기존 T4 캠페인에 누락된 고정비를 최초 시각 기준으로 한 번 보완한다", () => {
+    initializeDatabase(db);
+    const campaignId = "CMP-20260923-004";
+    const createdAt = "2026-09-23T00:00:00.000Z";
+    db.prepare(`
+      INSERT INTO marketing_campaigns (id, coupon_id, name, created_at)
+      VALUES (?, NULL, 'T4 재구매 리마인더', ?)
+    `).run(campaignId, createdAt);
+
+    ensureMarketingCampaign(db, campaignId, "변경된 이름", new Date("2026-09-24T00:00:00.000Z"));
+    ensureMarketingCampaign(db, campaignId, "변경된 이름", new Date("2026-09-25T00:00:00.000Z"));
+
+    expect(listMarketingCostEntries(db).filter(({ campaignId: id }) => id === campaignId))
+      .toEqual([expect.objectContaining({
+        kind: "campaign_fixed",
+        sourceId: campaignId,
+        amountKrw: CAMPAIGN_FIXED_COST_KRW,
+        policyVersion: MARKETING_COST_POLICY_VERSION,
+        occurredAt: createdAt,
+      })]);
+    expect(db.prepare("SELECT name FROM marketing_campaigns WHERE id = ?").get(campaignId))
+      .toEqual({ name: "T4 재구매 리마인더" });
   });
 });

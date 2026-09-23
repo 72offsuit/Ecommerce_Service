@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBrowserSession } from "./browser-session";
 import { openDatabase } from "./database";
-import { getEventCouponIds, getEventProductId } from "./event-ids";
+import { getEventCampaignId, getEventCouponIds, getEventProductId } from "./event-ids";
 import { listEventRecords } from "./event-log";
 import {
   recordCartChange,
@@ -30,13 +30,22 @@ describe("커머스 이벤트 계측", () => {
   it("상품·쿠폰·캠페인 ID를 영구 매핑하고 초기화를 반복해도 바꾸지 않는다", () => {
     const productId = getEventProductId(db, "dummyjson-16");
     const coupon = getEventCouponIds(db, "rate-10");
+    const reminderCampaignId = getEventCampaignId(
+      db,
+      "repurchase-reminder:20260920",
+      new Date("2026-09-20T00:00:00+09:00"),
+    );
     expect(productId).toMatch(/^P\d{4}$/);
     expect(coupon.couponId).toMatch(/^CPN-[A-Z0-9]{6}$/);
     expect(coupon.campaignId).toMatch(/^CMP-\d{8}-\d{3}$/);
+    expect(reminderCampaignId).toMatch(/^CMP-\d{8}-\d{3}$/);
+    expect(reminderCampaignId).not.toBe(coupon.campaignId);
 
     initializeDatabase(db);
     expect(getEventProductId(db, "dummyjson-16")).toBe(productId);
     expect(getEventCouponIds(db, "rate-10")).toEqual(coupon);
+    expect(getEventCampaignId(db, "repurchase-reminder:20260920"))
+      .toBe(reminderCampaignId);
     expect(getEventProductId(db, "dummyjson-17")).not.toBe(productId);
   });
 
@@ -100,7 +109,8 @@ describe("커머스 이벤트 계측", () => {
     ]));
     expect(records.every((record) => record.customer_id === customer.customerId)).toBe(true);
     expect(records.every((record) => record.timestamp.endsWith("+09:00"))).toBe(true);
-    expect(records.every((record) => /^S-C\d{8}-\d{13}$/.test(record.session_id))).toBe(true);
+    expect(records.every((record) => record.session_id !== undefined
+      && /^S-C\d{8}-\d{13}$/.test(record.session_id))).toBe(true);
     expect(records.every((record) => record.session_duration === undefined)).toBe(true);
 
     const checkoutStart = records.find((record) => record.event_type === "checkout_start")!;

@@ -16,6 +16,63 @@ export type MarketingCostEntry = {
 
 type SeedCouponCampaign = { id: string; name: string };
 
+function recordCampaignFixedCost(
+  db: DatabaseSync,
+  campaignId: string,
+  occurredAt: string,
+): void {
+  db.prepare(`
+    INSERT INTO marketing_cost_entries (
+      id, campaign_id, kind, source_id, amount_krw, policy_version, occurred_at
+    ) VALUES (?, ?, 'campaign_fixed', ?, ?, ?, ?)
+    ON CONFLICT DO NOTHING
+  `).run(
+    `campaign-fixed:${campaignId}`,
+    campaignId,
+    campaignId,
+    CAMPAIGN_FIXED_COST_KRW,
+    MARKETING_COST_POLICY_VERSION,
+    occurredAt,
+  );
+}
+
+export function ensureMarketingCampaign(
+  db: DatabaseSync,
+  campaignId: string,
+  name: string,
+  now: Date,
+): void {
+  db.prepare(`
+    INSERT INTO marketing_campaigns (id, coupon_id, name, created_at)
+    VALUES (?, NULL, ?, ?)
+    ON CONFLICT (id) DO NOTHING
+  `).run(campaignId, name, now.toISOString());
+  const campaign = db.prepare(`
+    SELECT created_at AS createdAt FROM marketing_campaigns WHERE id = ?
+  `).get(campaignId) as { createdAt: string };
+  recordCampaignFixedCost(db, campaignId, campaign.createdAt);
+}
+
+export function recordMessageSentCost(
+  db: DatabaseSync,
+  campaignId: string,
+  sourceId: string,
+  occurredAt: Date,
+): void {
+  db.prepare(`
+    INSERT INTO marketing_cost_entries (
+      id, campaign_id, kind, source_id, amount_krw, policy_version, occurred_at
+    ) VALUES (?, ?, 'message_sent', ?, ?, ?, ?)
+  `).run(
+    `message-sent:${sourceId}`,
+    campaignId,
+    sourceId,
+    MESSAGE_COST_KRW,
+    MARKETING_COST_POLICY_VERSION,
+    occurredAt.toISOString(),
+  );
+}
+
 export function initializeSeedCouponCampaignCosts(
   db: DatabaseSync,
   coupons: readonly SeedCouponCampaign[],
@@ -29,25 +86,11 @@ export function initializeSeedCouponCampaignCosts(
   const getCampaign = db.prepare(`
     SELECT created_at AS createdAt FROM marketing_campaigns WHERE id = ?
   `);
-  const insertCost = db.prepare(`
-    INSERT INTO marketing_cost_entries (
-      id, campaign_id, kind, source_id, amount_krw, policy_version, occurred_at
-    ) VALUES (?, ?, 'campaign_fixed', ?, ?, ?, ?)
-    ON CONFLICT (id) DO NOTHING
-  `);
-
   for (const coupon of coupons) {
     const campaignId = `seed-coupon:${coupon.id}`;
     insertCampaign.run(campaignId, coupon.id, coupon.name, now.toISOString());
     const campaign = getCampaign.get(campaignId) as { createdAt: string };
-    insertCost.run(
-      `campaign-fixed:${campaignId}`,
-      campaignId,
-      campaignId,
-      CAMPAIGN_FIXED_COST_KRW,
-      MARKETING_COST_POLICY_VERSION,
-      campaign.createdAt,
-    );
+    recordCampaignFixedCost(db, campaignId, campaign.createdAt);
   }
 }
 

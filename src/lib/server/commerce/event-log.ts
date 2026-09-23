@@ -17,7 +17,10 @@ export type CommerceEventType =
   | "coupon_exposed"
   | "coupon_clicked"
   | "coupon_use"
-  | "return_visit";
+  | "return_visit"
+  | "push_sent";
+
+export type CommerceTreatmentId = "T0" | "T1" | "T2" | "T3" | "T4";
 
 export type CommercePageType =
   | "home"
@@ -30,7 +33,7 @@ export type CommercePageType =
   | "history";
 
 export type CommerceEventPayload = {
-  event_type: CommerceEventType;
+  event_type: Exclude<CommerceEventType, "push_sent">;
   page_type?: CommercePageType;
   product_id?: string;
   category?: string;
@@ -40,21 +43,39 @@ export type CommerceEventPayload = {
   order_amount?: number;
   coupon_id?: string;
   campaign_id?: string;
+  treatment_id?: CommerceTreatmentId;
 };
 
-export type CommerceEventRecord = CommerceEventPayload & {
+export type CommerceSystemEventPayload = {
+  event_type: "push_sent";
+  campaign_id: string;
+  treatment_id: "T4";
+};
+
+export type CommerceEventRecord = {
   event_id: string;
   customer_id: string;
-  session_id: string;
+  session_id?: string;
   timestamp: string;
+  event_type: CommerceEventType;
   session_duration?: number;
+  page_type?: CommercePageType;
+  product_id?: string;
+  category?: string;
+  quantity?: number;
+  unit_price?: number;
+  order_id?: string;
+  order_amount?: number;
+  coupon_id?: string;
+  campaign_id?: string;
+  treatment_id?: CommerceTreatmentId;
 };
 
 type StoredEventRow = {
   ordinal: number;
   payload_json: string;
   timestamp_ms: number;
-  session_id: string;
+  session_id: string | null;
   closed_at_ms: number | null;
 };
 
@@ -63,6 +84,42 @@ type SessionRow = {
   last_activity_ms: number;
   closed_at_ms: number | null;
 };
+
+function makeEventRecordsSessionOptional(db: DatabaseSync): void {
+  const sessionColumn = (db.prepare("PRAGMA table_info(event_records)").all() as {
+    name: string;
+    notnull: number;
+  }[]).find(({ name }) => name === "session_id");
+  if (!sessionColumn || sessionColumn.notnull === 0) return;
+
+  db.exec("SAVEPOINT migrate_event_records_session");
+  try {
+    db.exec(`
+      DROP TRIGGER IF EXISTS event_records_no_update;
+      DROP TRIGGER IF EXISTS event_records_no_delete;
+      DROP INDEX IF EXISTS event_records_session_idx;
+      ALTER TABLE event_records RENAME TO event_records_with_required_session;
+      CREATE TABLE event_records (
+        ordinal INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id TEXT NOT NULL UNIQUE,
+        session_id TEXT REFERENCES event_sessions(session_id),
+        timestamp_ms INTEGER NOT NULL,
+        payload_json TEXT NOT NULL CHECK (json_valid(payload_json))
+      );
+      INSERT INTO event_records (
+        ordinal, event_id, session_id, timestamp_ms, payload_json
+      )
+      SELECT ordinal, event_id, session_id, timestamp_ms, payload_json
+      FROM event_records_with_required_session;
+      DROP TABLE event_records_with_required_session;
+    `);
+    db.exec("RELEASE migrate_event_records_session");
+  } catch (error) {
+    db.exec("ROLLBACK TO migrate_event_records_session");
+    db.exec("RELEASE migrate_event_records_session");
+    throw error;
+  }
+}
 
 export function initializeEventLog(db: DatabaseSync): void {
   db.exec(`
@@ -81,10 +138,13 @@ export function initializeEventLog(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS event_records (
       ordinal INTEGER PRIMARY KEY AUTOINCREMENT,
       event_id TEXT NOT NULL UNIQUE,
-      session_id TEXT NOT NULL REFERENCES event_sessions(session_id),
+      session_id TEXT REFERENCES event_sessions(session_id),
       timestamp_ms INTEGER NOT NULL,
       payload_json TEXT NOT NULL CHECK (json_valid(payload_json))
     );
+  `);
+  makeEventRecordsSessionOptional(db);
+  db.exec(`
     CREATE INDEX IF NOT EXISTS event_records_session_idx
       ON event_records (session_id, ordinal);
 
@@ -132,7 +192,45 @@ function eventRecord(
   if (payload.order_amount !== undefined) record.order_amount = payload.order_amount;
   if (payload.coupon_id !== undefined) record.coupon_id = payload.coupon_id;
   if (payload.campaign_id !== undefined) record.campaign_id = payload.campaign_id;
+  if (payload.treatment_id !== undefined) record.treatment_id = payload.treatment_id;
   return record;
+}
+
+export function recordSystemEvent(
+  db: DatabaseSync,
+  customerId: string,
+  payload: CommerceSystemEventPayload,
+  now: Date = new Date(),
+): string {
+  if (!customerIdPattern.test(customerId)) {
+    throw new Error("고객 ID는 C와 숫자 8자리여야 합니다.");
+  }
+  const allowedFields = new Set(["event_type", "campaign_id", "treatment_id"]);
+  const unexpectedField = Object.keys(payload).find((field) => !allowedFields.has(field));
+  if (unexpectedField) {
+    throw new Error(`push_sent에 허용되지 않은 필드입니다: ${unexpectedField}`);
+  }
+  if (!/^CMP-\d{8}-\d{3}$/.test(payload.campaign_id)) {
+    throw new Error("캠페인 ID 형식이 올바르지 않습니다.");
+  }
+  if (payload.treatment_id !== "T4") {
+    throw new Error("push_sent 처치는 T4여야 합니다.");
+  }
+
+  const nowMs = now.getTime();
+  const record: CommerceEventRecord = {
+    event_id: randomUUID(),
+    customer_id: customerId,
+    timestamp: normalizeKstTimestamp(now.toISOString()),
+    event_type: payload.event_type,
+    campaign_id: payload.campaign_id,
+    treatment_id: payload.treatment_id,
+  };
+  db.prepare(`
+    INSERT INTO event_records (event_id, session_id, timestamp_ms, payload_json)
+    VALUES (?, NULL, ?, ?)
+  `).run(record.event_id, nowMs, JSON.stringify(record));
+  return record.event_id;
 }
 
 export function recordEvents(
@@ -209,11 +307,12 @@ export function listEventRecords(db: DatabaseSync, now: Date = new Date()): Comm
     const rows = db.prepare(`
       SELECT r.ordinal, r.payload_json, r.timestamp_ms, r.session_id, s.closed_at_ms
       FROM event_records AS r
-      JOIN event_sessions AS s ON s.session_id = r.session_id
+      LEFT JOIN event_sessions AS s ON s.session_id = r.session_id
       ORDER BY r.ordinal
     `).all() as StoredEventRow[];
     const boundaries = new Map<string, { firstMs: number; lastMs: number; lastIndex: number; closed: boolean }>();
     for (const [index, row] of rows.entries()) {
+      if (row.session_id === null) continue;
       const boundary = boundaries.get(row.session_id);
       if (boundary) {
         boundary.lastMs = row.timestamp_ms;
