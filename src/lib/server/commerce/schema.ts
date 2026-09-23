@@ -111,6 +111,30 @@ export const schema = `
     PRIMARY KEY (order_id, product_id)
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS repurchase_reminder_deliveries (
+    id TEXT PRIMARY KEY,
+    campaign_id TEXT NOT NULL REFERENCES marketing_campaigns(id),
+    customer_id TEXT NOT NULL,
+    last_order_id TEXT NOT NULL REFERENCES orders(id),
+    average_cycle_ms INTEGER NOT NULL CHECK (average_cycle_ms > 0),
+    recommended_at TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('sent', 'failed')),
+    attempted_at TEXT NOT NULL,
+    sent_at TEXT,
+    failure_reason TEXT,
+    CHECK (
+      (status = 'sent' AND sent_at IS NOT NULL AND failure_reason IS NULL)
+      OR (status = 'failed' AND sent_at IS NULL AND failure_reason IS NOT NULL)
+    )
+  ) STRICT;
+
+  CREATE INDEX IF NOT EXISTS repurchase_reminder_deliveries_by_customer
+    ON repurchase_reminder_deliveries(customer_id, attempted_at);
+
+  CREATE UNIQUE INDEX IF NOT EXISTS repurchase_reminder_deliveries_unique_sent
+    ON repurchase_reminder_deliveries(campaign_id, customer_id, last_order_id)
+    WHERE status = 'sent';
+
   CREATE TABLE IF NOT EXISTS order_shipping_snapshots (
     order_id TEXT PRIMARY KEY REFERENCES orders(id),
     fee_krw INTEGER NOT NULL CHECK (fee_krw BETWEEN 0 AND ${Number.MAX_SAFE_INTEGER}),
