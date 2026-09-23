@@ -7,6 +7,7 @@ import {
   initializeEventLog,
   listEventRecords,
   recordEvents,
+  recordSystemEvent,
 } from "./event-log.ts";
 
 const customerId = "C00000001";
@@ -131,6 +132,87 @@ describe("커머스 이벤트 로그", () => {
       .toThrow("append-only");
     expect(db.prepare("SELECT COUNT(*) AS count FROM event_records").get())
       .toEqual({ count: 2 });
+  });
+
+  it("세션 없이 push_sent를 기록하고 기존 세션 수명에 영향을 주지 않는다", () => {
+    const sessionId = recordEvents(db, customerId, [{
+      event_type: "page_view",
+      page_type: "home",
+    }], firstAt);
+    const pushAt = new Date(firstAt.getTime() + 31 * 60_000);
+    const eventId = recordSystemEvent(db, customerId, {
+      event_type: "push_sent",
+      campaign_id: "CMP-20260920-001",
+      treatment_id: "T4",
+    }, pushAt);
+    const records = listEventRecords(db, pushAt);
+    const push = records.at(-1);
+
+    expect(eventId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(push).toEqual({
+      event_id: eventId,
+      customer_id: customerId,
+      timestamp: "2026-09-20T10:33:03.004+09:00",
+      event_type: "push_sent",
+      campaign_id: "CMP-20260920-001",
+      treatment_id: "T4",
+    });
+    expect(db.prepare("SELECT session_id FROM event_records WHERE event_id = ?")
+      .get(eventId)).toEqual({ session_id: null });
+    expect(db.prepare("SELECT COUNT(*) AS count FROM event_sessions").get())
+      .toEqual({ count: 1 });
+    expect(records[1].session_id).toBe(sessionId);
+    expect(records[1].session_duration).toBe(0);
+  });
+
+  it("push_sent의 허용 필드와 식별자 계약을 강제한다", () => {
+    expect(() => recordSystemEvent(db, customerId, {
+      event_type: "push_sent",
+      campaign_id: "campaign-1",
+      treatment_id: "T4",
+    }, firstAt)).toThrow("캠페인 ID 형식");
+    expect(() => recordSystemEvent(db, customerId, {
+      event_type: "push_sent",
+      campaign_id: "CMP-20260920-001",
+      treatment_id: "T4",
+      session_id: "S-C00000001-1789866123004",
+    } as never, firstAt)).toThrow("허용되지 않은 필드");
+    expect(db.prepare("SELECT COUNT(*) AS count FROM event_records").get())
+      .toEqual({ count: 0 });
+  });
+
+  it("기존 필수 session_id 테이블을 기록 손실 없이 멱등 마이그레이션한다", () => {
+    recordEvents(db, customerId, [{ event_type: "page_view", page_type: "home" }], firstAt);
+    db.exec(`
+      DROP TRIGGER event_records_no_update;
+      DROP TRIGGER event_records_no_delete;
+      DROP INDEX event_records_session_idx;
+      ALTER TABLE event_records RENAME TO event_records_optional_session;
+      CREATE TABLE event_records (
+        ordinal INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id TEXT NOT NULL UNIQUE,
+        session_id TEXT NOT NULL REFERENCES event_sessions(session_id),
+        timestamp_ms INTEGER NOT NULL,
+        payload_json TEXT NOT NULL CHECK (json_valid(payload_json))
+      );
+      INSERT INTO event_records
+      SELECT * FROM event_records_optional_session;
+      DROP TABLE event_records_optional_session;
+    `);
+
+    initializeEventLog(db);
+    initializeEventLog(db);
+    const sessionColumn = (db.prepare("PRAGMA table_info(event_records)").all() as {
+      name: string;
+      notnull: number;
+    }[]).find(({ name }) => name === "session_id");
+    expect(sessionColumn?.notnull).toBe(0);
+    expect(listEventRecords(db, firstAt)).toHaveLength(2);
+    expect(() => recordSystemEvent(db, customerId, {
+      event_type: "push_sent",
+      campaign_id: "CMP-20260920-001",
+      treatment_id: "T4",
+    }, firstAt)).not.toThrow();
   });
 
   it("배치 중 삽입 실패 시 세션과 모든 이벤트를 원자적으로 되돌린다", () => {

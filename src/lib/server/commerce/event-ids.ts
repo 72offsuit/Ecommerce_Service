@@ -39,6 +39,11 @@ export function initializeEventIds(db: DatabaseSync, now = new Date()): void {
       coupon_id TEXT NOT NULL UNIQUE,
       campaign_day TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS event_campaign_ids (
+      sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+      source_id TEXT NOT NULL UNIQUE,
+      campaign_day TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS event_order_ids (
       sequence INTEGER PRIMARY KEY AUTOINCREMENT,
       order_id TEXT UNIQUE REFERENCES orders(id),
@@ -71,6 +76,28 @@ export function initializeEventIds(db: DatabaseSync, now = new Date()): void {
   const coupons = db.prepare("SELECT id FROM coupons ORDER BY id").all() as { id: string }[];
   const day = kstDay(now);
   for (const { id } of coupons) insertCoupon.run(id, day);
+
+  const campaignCount = db.prepare("SELECT COUNT(*) AS count FROM event_campaign_ids")
+    .get() as { count: number };
+  if (campaignCount.count === 0) {
+    db.exec(`
+      INSERT INTO event_campaign_ids (sequence, source_id, campaign_day)
+      SELECT sequence, 'coupon:' || coupon_id, campaign_day
+      FROM event_coupon_ids
+      ORDER BY sequence
+    `);
+  } else {
+    db.exec(`
+      INSERT INTO event_campaign_ids (source_id, campaign_day)
+      SELECT 'coupon:' || coupon_id, campaign_day
+      FROM event_coupon_ids
+      WHERE NOT EXISTS (
+        SELECT 1 FROM event_campaign_ids
+        WHERE source_id = 'coupon:' || event_coupon_ids.coupon_id
+      )
+      ORDER BY sequence
+    `);
+  }
 }
 
 export function getEventProductId(db: DatabaseSync, productId: string): string {
@@ -89,8 +116,34 @@ export function getEventCouponIds(db: DatabaseSync, couponId: string, now = new 
     .get(couponId) as { sequence: number; campaignDay: string };
   return {
     couponId: formatSequence("CPN-", row.sequence, 6),
-    campaignId: `CMP-${row.campaignDay}-${formatSequence("", row.sequence, 3)}`,
+    campaignId: storedCampaignId(db, `coupon:${couponId}`, row.campaignDay),
   };
+}
+
+function storedCampaignId(
+  db: DatabaseSync,
+  sourceId: string,
+  campaignDay: string,
+): string {
+  db.prepare(`
+    INSERT INTO event_campaign_ids (source_id, campaign_day)
+    VALUES (?, ?)
+    ON CONFLICT (source_id) DO NOTHING
+  `).run(sourceId, campaignDay);
+  const row = db.prepare(`
+    SELECT sequence, campaign_day AS campaignDay
+    FROM event_campaign_ids
+    WHERE source_id = ?
+  `).get(sourceId) as { sequence: number; campaignDay: string };
+  return `CMP-${row.campaignDay}-${formatSequence("", row.sequence, 3)}`;
+}
+
+export function getEventCampaignId(
+  db: DatabaseSync,
+  sourceId: string,
+  now = new Date(),
+): string {
+  return storedCampaignId(db, sourceId, kstDay(now));
 }
 
 function getEventOrderId(sequence: number, day: string): string {
