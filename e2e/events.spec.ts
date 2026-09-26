@@ -57,6 +57,11 @@ test("신규 고객의 검색부터 쿠폰 구매까지 이벤트를 순서와 �
   await expect.poll(() => readEvents(databasePath, visitor.customerId)
     .some((event) => event.event_type === "page_view" && event.page_type === "home")).toBe(true);
 
+  await page.getByRole("navigation", { name: "주요 메뉴" }).getByRole("link", { name: "전체 상품" }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await expect.poll(() => readEvents(databasePath, visitor.customerId)
+    .some((event) => event.event_type === "page_view" && event.page_type === "list")).toBe(true);
+
   const search = page.getByRole("search");
   await search.getByRole("searchbox", { name: "상품 검색" }).fill("사과");
   await search.getByRole("button", { name: "검색" }).click();
@@ -73,6 +78,7 @@ test("신규 고객의 검색부터 쿠폰 구매까지 이벤트를 순서와 �
   await expect(page.getByRole("link", { name: "장바구니 1개", exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "장보기 홈" }).click();
+  await page.getByRole("navigation", { name: "주요 메뉴" }).getByRole("link", { name: "전체 상품" }).click();
   await page.getByRole("region", { name: "전체 상품", exact: true })
     .getByRole("button", { name: "닭고기 담기", exact: true }).click();
   await page.getByRole("link", { name: "장바구니 2개", exact: true }).click();
@@ -133,6 +139,8 @@ test("신규 고객의 검색부터 쿠폰 구매까지 이벤트를 순서와 �
     let event: CommerceEventRecord;
     [event, index] = eventAfter(records, "page_view", index);
     expect(event.page_type).toBe("home");
+    [event, index] = eventAfter(records, "page_view", index);
+    expect(event.page_type).toBe("list");
     [event, index] = eventAfter(records, "search", index);
     expect(event.page_type).toBe("search");
     [event, index] = eventAfter(records, "product_view", index);
@@ -147,7 +155,7 @@ test("신규 고객의 검색부터 쿠폰 구매까지 이벤트를 순서와 �
     });
     [event, index] = eventAfter(records, "add_to_cart", index);
     expect(event).toMatchObject({
-      page_type: "home", product_id: mappedProducts.get("dummyjson-19"),
+      page_type: "list", product_id: mappedProducts.get("dummyjson-19"),
       category: "fresh_food", quantity: 1, unit_price: 7900,
     });
     [event, index] = eventAfter(records, "remove_from_cart", index);
@@ -184,4 +192,28 @@ test("신규 고객의 검색부터 쿠폰 구매까지 이벤트를 순서와 �
   } finally {
     db.close();
   }
+});
+
+test("홈·목록·상세에서 담은 출처와 목록 방문을 구분해 기록한다", async ({ page, context }, testInfo) => {
+  const databasePath = testInfo.config.metadata.databasePath;
+  await page.goto("/");
+  const visitor = await browserVisitor(context, databasePath);
+  await page.getByRole("region", { name: "오늘의 추천", exact: true })
+    .getByRole("button", { name: "사과 담기", exact: true }).click();
+  await expect(page.getByRole("link", { name: "장바구니 1개", exact: true })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "주요 메뉴" }).getByRole("link", { name: "전체 상품" }).click();
+  await page.getByRole("region", { name: "전체 상품", exact: true })
+    .getByRole("button", { name: "닭고기 담기", exact: true }).click();
+  await expect(page.getByRole("link", { name: "장바구니 2개", exact: true })).toBeVisible();
+  await page.getByRole("region", { name: "전체 상품", exact: true })
+    .getByRole("link", { name: "사과 상세 보기", exact: true }).click();
+  await page.getByRole("button", { name: "사과 1개 담기", exact: true }).click();
+  await expect(page.getByRole("link", { name: "장바구니 3개", exact: true })).toBeVisible();
+
+  await expect.poll(() => readEvents(databasePath, visitor.customerId)
+    .filter((event) => event.event_type === "add_to_cart")
+    .map((event) => event.page_type)).toEqual(["home", "list", "detail"]);
+  expect(readEvents(databasePath, visitor.customerId))
+    .toContainEqual(expect.objectContaining({ event_type: "page_view", page_type: "list" }));
 });
