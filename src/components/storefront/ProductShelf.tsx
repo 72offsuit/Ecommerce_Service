@@ -12,15 +12,18 @@ type Props = {
   badge?: string;
   emptyMessage?: string;
   controls?: ReactNode;
+  headingLevel?: 1 | 2;
+  addItemPageType?: "list";
 };
 
-export default function ProductShelf({ id, title, description, products, badge, emptyMessage = "표시할 상품이 없습니다.", controls }: Props) {
+export default function ProductShelf({ id, title, description, products, badge, emptyMessage = "표시할 상품이 없습니다.", controls, headingLevel = 2, addItemPageType }: Props) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   return (
     <section id={id} aria-labelledby={`${id}-title`} className={styles.shelf}>
       <header className={styles.shelfHeading}>
         <div>
           <div className={styles.titleRow}>
-            <h2 id={`${id}-title`} className="text-headline-md">{title}</h2>
+            <Heading id={`${id}-title`} className="text-headline-md">{title}</Heading>
             {badge && <span className={styles.badge}>{badge}</span>}
           </div>
           <p>{description}</p>
@@ -31,7 +34,7 @@ export default function ProductShelf({ id, title, description, products, badge, 
         <p className={catalogStyles.empty}>{emptyMessage}</p>
       ) : (
         <div className={catalogStyles.grid}>
-          {products.map((product) => <ProductCard key={product.id} product={product} />)}
+          {products.map((product) => <ProductCard key={product.id} product={product} addItemPageType={addItemPageType} />)}
         </div>
       )}
     </section>

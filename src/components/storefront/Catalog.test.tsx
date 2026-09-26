@@ -32,7 +32,7 @@ beforeEach(() => {
 describe("ProductListing", () => {
   it("실제 상품의 이름, 가격과 상세 경로를 제공한다", () => {
     render(<ProductListing products={products} />);
-    expect(screen.getByRole("heading", { level: 2, name: "전체 상품" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "전체 상품" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "전체 상품" })).toHaveAttribute("id", "all-products");
     const product = screen.getByRole("article", { name: products[0].name });
     expect(within(product).getByRole("link", { name: `${products[0].name} 상세 보기` })).toHaveAttribute("href", "/products/apple");
@@ -44,7 +44,7 @@ describe("ProductListing", () => {
     const user = userEvent.setup();
     render(<ProductListing products={products} />);
     await user.click(screen.getByRole("button", { name: `${products[0].name} 담기` }));
-    expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith("apple");
+    expect(storefront.addItem).toHaveBeenCalledExactlyOnceWith("apple", 1, "list");
   });
 
   it("전체를 기본 선택하고 한글 카테고리를 키보드로 선택해 상품 수와 목록을 갱신한다", async () => {
@@ -166,7 +166,7 @@ describe("ProductDetail", () => {
     expect(screen.getByRole("heading", { level: 1, name: products[0].name })).toBeInTheDocument();
     expect(screen.getByText("6,900원")).toBeInTheDocument();
     expect(screen.getByText("할인 전 상품 금액 40,000원 이상 무료배송 · 미만 3,000원")).toBeInTheDocument();
-    expect(within(screen.getByRole("navigation", { name: "현재 위치" })).getByRole("link", { name: "전체 상품" })).toHaveAttribute("href", "/");
+    expect(within(screen.getByRole("navigation", { name: "현재 위치" })).getByRole("link", { name: "전체 상품" })).toHaveAttribute("href", "/products");
   });
 
   it("상세에서 선택한 수량을 담기 요청에 전달한다", async () => {

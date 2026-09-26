@@ -40,6 +40,8 @@ export default function ProductListing({ products, onSearch }: { products: Purch
     <ProductShelf
       id="all-products"
       title="전체 상품"
+      headingLevel={1}
+      addItemPageType="list"
       description={`${selectedLabel} 상품 ${filteredProducts.length}개, 필요한 상품을 한눈에 둘러보세요.`}
       products={filteredProducts}
       emptyMessage={normalizedQuery ? "검색 결과가 없습니다." : "선택한 카테고리에 표시할 상품이 없습니다."}

@@ -40,7 +40,7 @@ export default function HomeHero({ products }: { products: PurchaseProduct[] }) 
             </ul>
             <div className={styles.heroActions}>
               <StoreLink href={banner.link.href} variant="primary" locked={interactionLocked}>{banner.link.label}</StoreLink>
-              <StoreLink href="#all-products" locked={interactionLocked}>전체 상품 보기</StoreLink>
+              <StoreLink href="/products" locked={interactionLocked}>전체 상품 보기</StoreLink>
             </div>
           </div>
           <div className={styles.heroArt} aria-hidden="true">

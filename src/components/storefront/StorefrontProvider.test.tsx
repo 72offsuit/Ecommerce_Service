@@ -79,6 +79,7 @@ function Consumer() {
       {commerce.notice ? <p role="status">{commerce.notice}</p> : null}
       <button onClick={() => { void commerce.addItem("apple"); }}>1개 담기</button>
       <button onClick={() => { void commerce.addItem("apple", 4); }}>4개 담기</button>
+      <button onClick={() => { void commerce.addItem("apple", 1, "list"); }}>목록에서 담기</button>
       <button onClick={() => { void commerce.setQuantity("apple", 5); }}>5개로 변경</button>
       <button onClick={() => { void commerce.removeItem("apple"); }}>상품 삭제</button>
       <button onClick={() => { void commerce.setCoupon("fixed-3000"); }}>쿠폰 적용</button>
@@ -109,6 +110,12 @@ describe("StorefrontProvider", () => {
     expect(screen.getByText("상품을 장바구니에 담았습니다.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "4개 담기" }));
     expect(actions.addItem).toHaveBeenLastCalledWith("apple", 4);
+  });
+
+  it("목록 담기의 출처를 서버 액션까지 전달한다", async () => {
+    const { user, actions } = setup();
+    await user.click(screen.getByRole("button", { name: "목록에서 담기" }));
+    expect(actions.addItem).toHaveBeenCalledExactlyOnceWith("apple", 1, "list");
   });
 
   it("같은 렌더 시점의 반복 요청과 다른 구매 요청을 즉시 막고 처리 상태를 표시한다", async () => {

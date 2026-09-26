@@ -70,7 +70,7 @@ export default function CartPage() {
         <div className={styles.empty}>
           <p>장바구니가 비어 있습니다.</p>
           <p className={styles.muted}>오늘 필요한 상품을 담아 보세요.</p>
-          <StoreLink href="/" variant="primary" locked={interactionLocked}>상품 둘러보기</StoreLink>
+          <StoreLink href="/products" variant="primary" locked={interactionLocked}>상품 둘러보기</StoreLink>
         </div>
       ) : (
         <div className={styles.columns}>

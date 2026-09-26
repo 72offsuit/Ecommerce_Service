@@ -34,7 +34,7 @@ export default function CheckoutPage() {
         <div className={styles.empty}>
           <p>주문할 상품이 없습니다.</p>
           <p className={styles.muted}>장바구니에 상품을 담은 후 다시 확인해 주세요.</p>
-          <StoreLink href="/" variant="primary" locked={interactionLocked}>상품 둘러보기</StoreLink>
+          <StoreLink href="/products" variant="primary" locked={interactionLocked}>상품 둘러보기</StoreLink>
         </div>
       ) : (
         <div className={styles.columns}>

@@ -49,7 +49,7 @@ export default function StoreShell({ children, onPageVisit }: { children: ReactN
         </div>
         <nav className={`${styles.container} ${styles.navigation}`} aria-label="주요 메뉴">
           <StoreLink href="/" locked={interactionLocked} aria-current={pathname === "/" ? "page" : undefined}>홈</StoreLink>
-          <StoreLink href="/#all-products" locked={interactionLocked}>전체 상품</StoreLink>
+          <StoreLink href="/products" locked={interactionLocked} aria-current={pathname === "/products" ? "page" : undefined}>전체 상품</StoreLink>
           <StoreLink href="/cart" locked={interactionLocked} aria-current={pathname === "/cart" ? "page" : undefined}>장바구니</StoreLink>
         </nav>
       </header>

@@ -15,6 +15,7 @@ import {
 import { createBrowserSession } from "@/lib/server/commerce/browser-session";
 import { getCustomerLifecycle } from "@/lib/server/commerce/customer-lifecycle";
 import { getOrderForUser, getStorefrontData } from "@/lib/server/commerce/storefront";
+import { listEventRecords } from "@/lib/server/commerce/event-log";
 import { listOrders } from "@/lib/server/commerce/orders";
 import { withCommerceDatabase } from "@/lib/server/commerce/runtime";
 import { BROWSER_SESSION_COOKIE } from "@/lib/server/commerce/selection";
@@ -47,6 +48,13 @@ describe("구매 서버 액션 연결", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("상품 목록 담기를 list 이벤트로 저장한다", async () => {
+    expect(await addItemAction("dummyjson-16", 1, "list")).toMatchObject({ ok: true });
+    const addEvent = withCommerceDatabase((db) => listEventRecords(db)
+      .find((record) => record.event_type === "add_to_cart"));
+    expect(addEvent).toMatchObject({ event_type: "add_to_cart", page_type: "list" });
   });
 
   it("세션별 고객과 장바구니를 조회한다", async () => {

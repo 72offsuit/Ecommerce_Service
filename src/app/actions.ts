@@ -62,11 +62,11 @@ async function runPurchaseAction(
 export async function addItemAction(
   productId: string,
   quantity = 1,
-  pageType: "home" | "detail" = "home",
+  pageType: "home" | "list" | "detail" = "home",
 ): Promise<PurchaseActionResult> {
   return runPurchaseAction((db, user) => {
     const cart = addToCart(db, user.id, productId, quantity);
-    recordBestEffort(() => recordCartChange(db, user.id, "add_to_cart", productId, quantity, pageType === "detail" ? "detail" : "home"));
+    recordBestEffort(() => recordCartChange(db, user.id, "add_to_cart", productId, quantity, pageType));
     return { ok: true, state: getPurchaseState(db, user, cart) };
   });
 }
