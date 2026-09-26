@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { formatWon } from "@/lib/commerce/format";
 import { StoreLink } from "./Controls";
+import NotificationInbox from "./NotificationInbox";
 import { useStorefront } from "./StorefrontProvider";
 import styles from "./shell.module.css";
 
@@ -34,6 +35,7 @@ export default function StoreShell({ children, onPageVisit }: { children: ReactN
             장보기<span aria-hidden="true">.</span>
           </StoreLink>
           <div className={styles.utilities}>
+            <NotificationInbox key={pathname} interactionLocked={interactionLocked} />
             <StoreLink href="/cart" locked={interactionLocked} className={styles.cartLink} aria-label={`장바구니 ${quantity}개`}>
               <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 3h2l2 13h12l2-9H6" />

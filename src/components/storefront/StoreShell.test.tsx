@@ -11,7 +11,11 @@ const storefront = vi.hoisted(() => ({
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
 
 vi.mock("./StorefrontProvider", () => ({ useStorefront: () => storefront }));
-vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
+vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname, useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/app/notification-actions", () => ({
+  getNotificationInboxAction: vi.fn().mockResolvedValue({ ok: true, data: { notifications: [], unreadCount: 0 } }),
+  selectNotificationAction: vi.fn(),
+}));
 
 beforeEach(() => {
   storefront.interactionLocked = false;

@@ -128,6 +128,11 @@ export const schema = `
     )
   ) STRICT;
 
+  CREATE TABLE IF NOT EXISTS repurchase_reminder_reads (
+    delivery_id TEXT PRIMARY KEY REFERENCES repurchase_reminder_deliveries(id),
+    read_at TEXT NOT NULL
+  ) STRICT;
+
   CREATE INDEX IF NOT EXISTS repurchase_reminder_deliveries_by_customer
     ON repurchase_reminder_deliveries(customer_id, attempted_at);
 
