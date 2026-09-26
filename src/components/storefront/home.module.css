@@ -275,7 +275,7 @@
   gap: var(--ds-spacing-md);
 }
 
-.titleRow h2 {
+.titleRow :is(h1, h2) {
   letter-spacing: -0.035em;
 }
 
@@ -299,10 +299,6 @@
   margin-inline: calc(var(--ds-spacing-xl) * -1);
   padding: var(--ds-spacing-2xl) var(--ds-spacing-xl);
   background: color-mix(in srgb, var(--ds-colors-surface-muted) 62%, var(--ds-colors-surface));
-}
-
-.allProducts {
-  padding-bottom: var(--ds-spacing-lg);
 }
 
 @keyframes hero-enter {

@@ -20,7 +20,7 @@ export default function ProductDetail({ product }: { product: PurchaseProduct })
     <div className={styles.detailPage}>
       <nav className={styles.breadcrumb} aria-label="현재 위치">
         <ol>
-          <li><StoreLink href="/" locked={interactionLocked}>전체 상품</StoreLink></li>
+          <li><StoreLink href="/products" locked={interactionLocked}>전체 상품</StoreLink></li>
           <li aria-current="page">{product.name}</li>
         </ol>
       </nav>

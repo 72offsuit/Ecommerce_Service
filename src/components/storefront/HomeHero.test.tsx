@@ -72,7 +72,7 @@ describe("HomeHero", () => {
     expect(screen.getByRole("heading", { level: 1, name: "오늘의 식탁을 채우는 장보기" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "1번 배너 보기" })).toHaveAttribute("aria-current", "true");
     expect(screen.getByRole("link", { name: "오늘의 추천 만나보기" })).toHaveAttribute("href", "#today-picks");
-    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "#all-products");
+    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "/products");
   });
 
   it("5초마다 다음 배너로 전환하고 세 번째 다음은 첫 배너로 돌아온다", () => {

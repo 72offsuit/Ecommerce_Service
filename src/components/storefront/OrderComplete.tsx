@@ -52,7 +52,7 @@ export default function OrderComplete({ order }: { order: Order }) {
               : "알 수 없음"}</dd></div>
             <div className={styles.total}><dt>최종 결제 금액</dt><dd>{formatWon(order.totalKrw)}</dd></div>
           </dl>
-          <StoreLink href="/" variant="primary" locked={interactionLocked}>계속 쇼핑하기</StoreLink>
+          <StoreLink href="/products" variant="primary" locked={interactionLocked}>계속 쇼핑하기</StoreLink>
         </aside>
       </div>
     </section>

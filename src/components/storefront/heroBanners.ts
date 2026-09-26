@@ -20,7 +20,7 @@ export const heroBanners = [
     intro: "오늘은 어떤 한 끼를 만들까요?",
     title: "다채롭게 골라보는 오늘의 메뉴",
     description: ["고기와 채소를 골라 취향대로 준비하는 식탁.", "오늘 먹고 싶은 메뉴의 재료를 찾아보세요."],
-    link: { href: "#all-products", label: "장보기 시작하기" },
+    link: { href: "/products", label: "장보기 시작하기" },
     categories: ["fresh_food", "meal_solution", "household"] as const,
   },
 ] as const;

@@ -125,7 +125,7 @@ describe("장바구니 페이지", () => {
     setContext({ state: makeState(0) });
     render(<CartPage />);
     expect(screen.getByText("장바구니가 비어 있습니다.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "상품 둘러보기" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "상품 둘러보기" })).toHaveAttribute("href", "/products");
     expect(screen.queryByRole("link", { name: "주문 확인하기" })).not.toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe("장바구니 페이지", () => {
     setContext({ state: makeState(0), interactionLocked: true });
     render(<CartPage />);
     const link = screen.getByRole("link", { name: "상품 둘러보기" });
-    expect(link).toHaveAttribute("href", "/");
+    expect(link).toHaveAttribute("href", "/products");
     expect(link).toHaveAttribute("aria-disabled", "true");
     expect(fireEvent.click(link)).toBe(false);
   });
@@ -334,7 +334,7 @@ describe("주문 확인 페이지", () => {
     setContext({ state: makeState(0), interactionLocked: true });
     render(<CheckoutPage />);
     const link = screen.getByRole("link", { name: "상품 둘러보기" });
-    expect(link).toHaveAttribute("href", "/");
+    expect(link).toHaveAttribute("href", "/products");
     expect(link).toHaveAttribute("aria-disabled", "true");
     expect(fireEvent.click(link)).toBe(false);
   });
@@ -359,7 +359,7 @@ describe("주문 완료 페이지", () => {
     expect(within(summary).getByText("(무료)")).toBeInTheDocument();
     expect(within(summary).getByText("할인 전 상품 금액 10,000원 이상 무료배송 · 기본 배송비 3,000원")).toBeInTheDocument();
     expect(within(summary).getByText("최종 결제 금액")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "계속 쇼핑하기" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "계속 쇼핑하기" })).toHaveAttribute("href", "/products");
   });
 
   it("기존 주문의 결손 세부 금액을 알 수 없음으로 표시한다", () => {

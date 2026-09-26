@@ -8,7 +8,7 @@ export default function StoreNotFound() {
         <h1 className="text-headline-md">요청하신 페이지를 찾을 수 없습니다</h1>
         <p className="text-text-muted">상품이나 주문 정보가 이동했거나 더 이상 제공되지 않을 수 있습니다.</p>
       </div>
-      <StoreLink href="/" variant="primary">상품 목록으로 돌아가기</StoreLink>
+      <StoreLink href="/products" variant="primary">상품 목록으로 돌아가기</StoreLink>
     </section>
   );
 }

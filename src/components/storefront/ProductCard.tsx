@@ -8,7 +8,7 @@ import { useStorefront } from "./StorefrontProvider";
 import useLocalAction from "./useLocalAction";
 import styles from "./ProductCard.module.css";
 
-export default function ProductCard({ product }: { product: PurchaseProduct }) {
+export default function ProductCard({ product, addItemPageType }: { product: PurchaseProduct; addItemPageType?: "list" }) {
   const { interactionLocked, addItem } = useStorefront();
   const { isPending, runAction } = useLocalAction(interactionLocked);
 
@@ -26,7 +26,7 @@ export default function ProductCard({ product }: { product: PurchaseProduct }) {
         locked={interactionLocked}
         aria-busy={isPending || undefined}
         aria-label={`${product.name} 담기`}
-        onClick={() => runAction(() => addItem(product.id))}
+        onClick={() => runAction(() => addItemPageType === "list" ? addItem(product.id, 1, "list") : addItem(product.id))}
       >
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 3h2l2 13h12l2-9H6" />

@@ -34,25 +34,24 @@ beforeEach(() => {
 });
 
 describe("ShopHome", () => {
-  it("히어로에서 추천과 전체 상품으로 이동하고 세 상품 섹션을 순서대로 제공한다", () => {
+  it("히어로에서 추천과 전체 상품으로 이동하고 홈에는 추천 섹션만 제공한다", () => {
     render(<ShopHome products={products} />);
     expect(screen.getByRole("heading", { level: 1, name: "오늘의 식탁을 채우는 장보기" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "오늘의 추천 만나보기" })).toHaveAttribute("href", "#today-picks");
-    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "#all-products");
+    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "/products");
     const picks = screen.getByRole("region", { name: "오늘의 추천" });
     const again = screen.getByRole("region", { name: "장보기 기본 재료" });
-    const all = screen.getByRole("region", { name: "전체 상품" });
     expect(picks).toHaveAttribute("id", "today-picks");
     expect(again).toHaveAttribute("id", "essentials");
-    expect(all).toHaveAttribute("id", "all-products");
     expect(picks.compareDocumentPosition(again) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(again.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(all).getAllByRole("article")).toHaveLength(products.length);
+    expect(screen.queryByRole("region", { name: "전체 상품" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox", { name: "상품 검색" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "카테고리" })).not.toBeInTheDocument();
   });
 
   it("큐레이션 상품에 기존 단가를 그대로 표시하고 할인 가격을 만들지 않는다", () => {
     render(<ShopHome products={products} />);
-    for (const name of ["오늘의 추천", "장보기 기본 재료", "전체 상품"]) {
+    for (const name of ["오늘의 추천", "장보기 기본 재료"]) {
       const region = screen.getByRole("region", { name });
       for (const card of within(region).getAllByRole("article")) {
         const product = products.find((item) => item.name === card.getAttribute("aria-label"));
@@ -64,7 +63,7 @@ describe("ShopHome", () => {
     }
   });
 
-  it.each(["오늘의 추천", "장보기 기본 재료", "전체 상품"])("%s에서 선택한 상품을 정확한 ID로 담는다", async (name) => {
+  it.each(["오늘의 추천", "장보기 기본 재료"])("%s에서 선택한 상품을 정확한 ID로 담는다", async (name) => {
     const user = userEvent.setup();
     render(<ShopHome products={products} />);
     const region = screen.getByRole("region", { name });
@@ -78,7 +77,7 @@ describe("ShopHome", () => {
   it("요청 잠금 중 모든 상품 섹션에서 담기 버튼의 외형과 DOM을 유지한다", () => {
     storefront.interactionLocked = true;
     render(<ShopHome products={products} />);
-    for (const name of ["오늘의 추천", "장보기 기본 재료", "전체 상품"]) {
+    for (const name of ["오늘의 추천", "장보기 기본 재료"]) {
       const buttons = within(screen.getByRole("region", { name })).getAllByRole("button");
       expect(buttons.length).toBeGreaterThan(0);
       buttons.forEach((button) => {
@@ -115,8 +114,8 @@ describe("ShopHome", () => {
   it("상품이 없으면 기존 빈 목록 안내와 홈 탐색을 유지한다", () => {
     render(<ShopHome products={[]} />);
     expect(screen.getByRole("heading", { level: 1, name: "오늘의 식탁을 채우는 장보기" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "#all-products");
-    expect(within(screen.getByRole("region", { name: "전체 상품" })).getByText("선택한 카테고리에 표시할 상품이 없습니다.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "전체 상품 보기" })).toHaveAttribute("href", "/products");
+    expect(screen.queryByRole("region", { name: "전체 상품" })).not.toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
   });
 });

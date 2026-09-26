@@ -1,12 +1,11 @@
 import type { PurchaseProduct } from "@/lib/commerce/types";
 import HomeHero from "./HomeHero";
-import ProductListing from "./ProductListing";
 import ProductShelf from "./ProductShelf";
 import ProductRecommendations from "./ProductRecommendations";
 import { curateProducts } from "./productCuration";
 import styles from "./home.module.css";
 
-export default function ShopHome({ products, onSearch }: { products: PurchaseProduct[]; onSearch?: () => void }) {
+export default function ShopHome({ products }: { products: PurchaseProduct[] }) {
   const todayPicks = curateProducts(products, ["fresh_food", "dairy", "beverage", "meal_solution"], 4);
   const essentials = curateProducts(products, ["meal_solution", "fresh_food", "dairy", "household"], 4);
 
@@ -23,9 +22,6 @@ export default function ShopHome({ products, onSearch }: { products: PurchasePro
           description="식탁에 자주 쓰는 재료를 둘러보세요."
           products={essentials}
         />
-      </div>
-      <div className={styles.allProducts}>
-        <ProductListing products={products} onSearch={onSearch} />
       </div>
     </div>
   );

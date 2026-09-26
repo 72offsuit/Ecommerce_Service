@@ -32,7 +32,7 @@ describe("StoreShell", () => {
     const nav = screen.getByRole("navigation", { name: "주요 메뉴" });
     expect(within(nav).getByRole("link", { name: "홈" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "장바구니" })).not.toHaveAttribute("aria-current");
-    expect(within(nav).getByRole("link", { name: "전체 상품" })).toHaveAttribute("href", "/#all-products");
+    expect(within(nav).getByRole("link", { name: "전체 상품" })).toHaveAttribute("href", "/products");
     expect(screen.queryByRole("button", { name: /사용자 변경/ })).not.toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveAttribute("id", "store-content");
   });
@@ -42,6 +42,14 @@ describe("StoreShell", () => {
     render(<StoreShell>장바구니 화면</StoreShell>);
     const nav = screen.getByRole("navigation", { name: "주요 메뉴" });
     expect(within(nav).getByRole("link", { name: "장바구니" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("전체 상품 경로에 맞는 현재 메뉴를 표시한다", () => {
+    navigation.pathname = "/products";
+    render(<StoreShell>전체 상품 화면</StoreShell>);
+    const nav = screen.getByRole("navigation", { name: "주요 메뉴" });
+    expect(within(nav).getByRole("link", { name: "전체 상품" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "홈" })).not.toHaveAttribute("aria-current");
   });
 
   it("오류와 담기 결과 및 장바구니 이동을 안내한다", () => {
