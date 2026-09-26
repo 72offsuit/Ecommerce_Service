@@ -27,6 +27,19 @@ describe("커머스 이벤트 계측", () => {
 
   afterEach(() => db.close());
 
+  it("전체 상품 방문과 목록 담기를 list로 기록하고 홈 담기를 구분한다", () => {
+    const { customer } = createBrowserSession(db);
+    recordPageVisit(db, customer.id, "/");
+    recordCartChange(db, customer.id, "add_to_cart", "dummyjson-16", 1, "home");
+    recordPageVisit(db, customer.id, "/products");
+    recordCartChange(db, customer.id, "add_to_cart", "dummyjson-19", 1, "list");
+
+    expect(listEventRecords(db).filter((record) => record.event_type === "page_view")
+      .map((record) => record.page_type)).toEqual(["home", "list"]);
+    expect(listEventRecords(db).filter((record) => record.event_type === "add_to_cart")
+      .map((record) => record.page_type)).toEqual(["home", "list"]);
+  });
+
   it("상품·쿠폰·캠페인 ID를 영구 매핑하고 초기화를 반복해도 바꾸지 않는다", () => {
     const productId = getEventProductId(db, "dummyjson-16");
     const coupon = getEventCouponIds(db, "rate-10");

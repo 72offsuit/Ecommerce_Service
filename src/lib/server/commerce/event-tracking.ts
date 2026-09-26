@@ -21,6 +21,7 @@ function customerIdFor(db: DatabaseSync, userId: string): string {
 
 function pageTypeFor(pathname: string): CommerceEventPayload["page_type"] | null {
   if (pathname === "/") return "home";
+  if (pathname === "/products") return "list";
   if (pathname === "/cart") return "cart";
   if (pathname === "/checkout") return "checkout";
   if (pathname === "/orders") return "history";
@@ -95,7 +96,7 @@ export function recordCartChange(
   eventType: "add_to_cart" | "remove_from_cart",
   productId: string,
   quantity: number,
-  pageType: "home" | "detail" | "cart",
+  pageType: "home" | "list" | "detail" | "cart",
 ): void {
   withImmediateTransaction(db, () => {
     const product = getProductById(db, productId);

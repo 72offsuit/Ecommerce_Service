@@ -50,7 +50,7 @@ export type PurchaseActionResult =
   | { ok: false; message: string };
 
 export type PurchaseActions = {
-  addItem: (productId: string, quantity?: number, pageType?: "home" | "detail") => Promise<PurchaseActionResult>;
+  addItem: (productId: string, quantity?: number, pageType?: "home" | "list" | "detail") => Promise<PurchaseActionResult>;
   setQuantity: (productId: string, quantity: number) => Promise<PurchaseActionResult>;
   removeItem: (productId: string) => Promise<PurchaseActionResult>;
   setCoupon: (couponId: string | null) => Promise<PurchaseActionResult>;
