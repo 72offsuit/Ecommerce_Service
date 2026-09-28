@@ -77,7 +77,7 @@ export function recordPageVisit(db: DatabaseSync, userId: string, pathname: stri
           event_type: "checkout_start",
           page_type: "checkout",
           order_id: orderId,
-          order_amount: cart.subtotalKrw,
+          order_amount: cart.subtotalKrw - cart.discountKrw,
           ...(selectedCouponId ? { coupon_id: selectedCouponId } : {}),
         });
       }
@@ -131,7 +131,8 @@ export function recordPurchase(db: DatabaseSync, userId: string, order: Order): 
   withImmediateTransaction(db, () => {
     const customerId = customerIdFor(db, userId);
     const orderId = bindPurchaseOrderId(db, customerId, order.id);
-    const orderAmount = order.subtotalKrw!;
+    // AI_ROI 이벤트 계약: order_amount = Σ(unit_price × quantity) − discount (배송비 제외)
+    const orderAmount = order.subtotalKrw! - order.discountKrw!;
     const events: CommerceEventPayload[] = [];
     let couponId: string | undefined;
     let campaignId: string | undefined;

@@ -133,11 +133,13 @@ describe("커머스 이벤트 계측", () => {
     expect(couponUse.order_id).toBe(checkoutStart.order_id);
     expect(purchase.order_id).toBe(checkoutStart.order_id);
     expect(checkoutStart.order_amount).toBe(31200);
-    expect(couponUse.order_amount).toBe(31200);
-    expect(purchase.order_amount).toBe(31200);
-    expect(purchase.order_amount).toBe(order.subtotalKrw);
+    expect(order.subtotalKrw).toBe(31200);
     expect(order.discountKrw).toBe(3120);
     expect(order.totalKrw).toBe(31080);
+    expect(couponUse.order_amount).toBe(28080);
+    expect(purchase.order_amount).toBe(28080);
+    expect(purchase.order_amount).toBe(order.subtotalKrw! - order.discountKrw!);
+    expect(purchase.order_amount).not.toBe(order.subtotalKrw);
     expect(purchase.order_amount).not.toBe(order.totalKrw);
     expect(purchase).not.toHaveProperty("product_id");
     expect(purchase).not.toHaveProperty("quantity");
@@ -151,7 +153,7 @@ describe("커머스 이벤트 계측", () => {
     expect(final.slice(0, -1).every((record) => record.session_duration === undefined)).toBe(true);
   });
 
-  it("쿠폰이 선택된 결제 재진입에서도 할인 전 상품 합계를 기록한다", () => {
+  it("쿠폰이 선택된 결제 재진입에서는 할인 후 상품 합계를 기록한다", () => {
     const { customer } = createBrowserSession(db);
     addToCart(db, customer.id, "dummyjson-16", 8);
     setCartCoupon(db, customer.id, "rate-10");
@@ -161,7 +163,7 @@ describe("커머스 이벤트 계측", () => {
     const checkoutStart = listEventRecords(db)
       .find((record) => record.event_type === "checkout_start");
     expect(checkoutStart).toMatchObject({
-      order_amount: 31200,
+      order_amount: 28080,
       coupon_id: getEventCouponIds(db, "rate-10").couponId,
     });
   });
