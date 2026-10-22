@@ -95,13 +95,20 @@
 
 .header .brand {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   font-size: var(--ds-typography-headline-lg-font-size);
   font-weight: 800;
   letter-spacing: -0.05em;
   line-height: var(--ds-typography-headline-lg-line-height);
   color: var(--ds-colors-text);
   text-decoration: none;
+}
+
+.brandMark {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+  margin-inline-end: var(--ds-spacing-xs);
 }
 
 .brand span,
