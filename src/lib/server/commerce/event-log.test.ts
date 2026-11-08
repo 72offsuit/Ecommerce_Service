@@ -58,7 +58,7 @@ describe("커머스 이벤트 로그", () => {
     ]);
   });
 
-  it("30분 미만 활동은 같은 세션으로 묶고 경계 시점에 종료한 뒤 재방문을 기록한다", () => {
+  it("30분 미만 활동은 같은 세션으로 묶고 경계 시점에 종료한 뒤 새 세션을 연다", () => {
     const first = recordEvents(db, customerId, [{
       event_type: "page_view",
       page_type: "home",
@@ -83,7 +83,7 @@ describe("커머스 이벤트 로그", () => {
     expect(records.map(({ event_type }) => event_type))
       .toEqual([
         "session_start", "page_view", "search",
-        "session_start", "return_visit", "page_view",
+        "session_start", "page_view",
       ]);
     expect(records[2].session_duration).toBe(29 * 60);
     expect(records[3].page_type).toBe("history");
@@ -91,6 +91,55 @@ describe("커머스 이벤트 로그", () => {
     expect(records.slice(3).every((record) => record.session_duration === undefined)).toBe(true);
     expect(db.prepare("SELECT closed_at_ms FROM event_sessions WHERE session_id = ?")
       .get(first)).toEqual({ closed_at_ms: returnAt.getTime() });
+  });
+
+  it("마지막 구매 뒤 첫 세션만 session_start 대신 return_visit 으로 연다", () => {
+    // AI_ROI #256 B안 — 그 세션에는 session_start 가 없고, 그다음 세션은 다시 session_start 로 연다.
+    const purchaseSession = recordEvents(db, customerId, [{
+      event_type: "purchase",
+      page_type: "complete",
+      order_id: "O20260920-000001",
+      order_amount: 43000,
+    }], firstAt);
+    const returnAt = new Date(firstAt.getTime() + 30 * 60_000);
+    const returnSession = recordEvents(db, customerId, [{ event_type: "page_view", page_type: "home" }], returnAt);
+    const laterAt = new Date(returnAt.getTime() + 30 * 60_000);
+    const laterSession = recordEvents(db, customerId, [{ event_type: "page_view", page_type: "home" }], laterAt);
+
+    const records = listEventRecords(db, laterAt);
+    const opener = (sessionId: string) => records.filter((record) => record.session_id === sessionId)
+      .map(({ event_type }) => event_type);
+    expect(opener(purchaseSession)).toEqual(["session_start", "purchase"]);
+    expect(opener(returnSession)).toEqual(["return_visit", "page_view"]);
+    expect(opener(laterSession)).toEqual(["session_start", "page_view"]);
+    expect(records.find((record) => record.session_id === returnSession)?.page_type).toBe("home");
+  });
+
+  it("구매가 없는 세션 뒤에는 구매 이력이 있어도 session_start 로 연다", () => {
+    recordEvents(db, customerId, [{
+      event_type: "purchase",
+      page_type: "complete",
+      order_id: "O20260920-000002",
+      order_amount: 52000,
+    }], firstAt);
+    const secondAt = new Date(firstAt.getTime() + 30 * 60_000);
+    recordEvents(db, customerId, [{ event_type: "search", page_type: "search" }], secondAt);
+    const thirdAt = new Date(secondAt.getTime() + 30 * 60_000);
+    const third = recordEvents(db, customerId, [{ event_type: "page_view", page_type: "home" }], thirdAt);
+
+    const records = listEventRecords(db, thirdAt);
+    const openers = records.filter((record) => record.event_type === "session_start"
+      || record.event_type === "return_visit").map(({ event_type }) => event_type);
+    expect(openers).toEqual(["session_start", "return_visit", "session_start"]);
+    expect(records.filter((record) => record.session_id === third).map(({ event_type }) => event_type))
+      .toEqual(["session_start", "page_view"]);
+    // 세션마다 시작 이벤트는 정확히 하나다.
+    const perSession = new Map<string, number>();
+    for (const record of records) {
+      if (record.event_type !== "session_start" && record.event_type !== "return_visit") continue;
+      perSession.set(record.session_id!, (perSession.get(record.session_id!) ?? 0) + 1);
+    }
+    expect([...perSession.values()]).toEqual([1, 1, 1]);
   });
 
   it("종료된 세션의 마지막 이벤트에만 체류 시간을 더하고 원본 JSON은 수정하지 않는다", () => {

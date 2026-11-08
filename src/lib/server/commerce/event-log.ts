@@ -233,6 +233,14 @@ export function recordSystemEvent(
   return record.event_id;
 }
 
+function sessionHasPurchase(db: DatabaseSync, sessionId: string): boolean {
+  return db.prepare(`
+    SELECT 1 FROM event_records
+    WHERE session_id = ? AND json_extract(payload_json, '$.event_type') = 'purchase'
+    LIMIT 1
+  `).get(sessionId) !== undefined;
+}
+
 export function recordEvents(
   db: DatabaseSync,
   customerId: string,
@@ -272,10 +280,14 @@ export function recordEvents(
         .run(nowMs, sessionId);
     }
 
+    // 세션은 session_start · return_visit 중 하나로 연다. 마지막 구매 뒤 첫 세션만 return_visit 이고,
+    // 그 세션에는 session_start 를 남기지 않는다(AI_ROI #256 B안 · docs/measurement_contract.md §1 ·
+    // data_spec §3.4 ④). 세션은 고객마다 차례로만 열리므로, 직전 세션에 구매가 있으면 그 구매 뒤로
+    // 시작한 세션이 아직 없다는 뜻이다.
     const batch: CommerceEventPayload[] = [];
     if (newSession) {
-      batch.push({ event_type: "session_start", page_type: pageType });
-      if (previous) batch.push({ event_type: "return_visit", page_type: pageType });
+      const afterPurchase = previous !== undefined && sessionHasPurchase(db, previous.session_id);
+      batch.push({ event_type: afterPurchase ? "return_visit" : "session_start", page_type: pageType });
     }
     batch.push(...events);
 
