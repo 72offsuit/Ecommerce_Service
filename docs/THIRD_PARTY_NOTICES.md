@@ -6,7 +6,7 @@
 
 한국어 상품명과 5개 카테고리 분류, 원화 가격은 이 프로젝트에서 작성한 검증용 값입니다. 고정 사용자 3명도 테스트 데이터이며 실제 개인정보를 사용하지 않습니다.
 
-상품 화면은 이 프로젝트에서 직접 작성한 `public/images/product-placeholder.svg`를 사용합니다. 상품 사진을 저장하거나 외부 이미지 서버에 요청하지 않습니다. 기존 DB의 DummyJSON CDN 이미지 URL은 초기화 과정에서 로컬 플레이스홀더 경로로 전환하며, 다른 이미지 URL은 보존합니다. 플레이스홀더는 실제 상품 사진이 아닙니다.
+상품 화면은 상품마다 `public/images/products/dummyjson-<원본 ID>.webp` 그림을 사용합니다(2026-12-08). 이 그림들은 이 프로젝트가 이미지 생성 도구(ChatGPT 이미지 생성)로 만든 3D 풍 그림이며, 실제 상품 사진이나 특정 브랜드의 포장이 아닙니다 — 상표 · 글자 · 로고가 들어가지 않게 만들었습니다. `public/images/products/fallback.webp`도 같은 방식으로 만든 여분 그림입니다. 외부 이미지 서버에는 요청하지 않습니다. 기존 DB의 DummyJSON CDN 이미지 URL과, 예전에 넣어 둔 공용 예시 그림(`public/images/product-placeholder.svg` — 이 프로젝트에서 직접 작성)은 초기화 과정에서 그 상품의 그림 경로로 전환하며, 다른 이미지 URL은 보존합니다.
 
 - [공식 상품 문서](https://dummyjson.com/docs/products)
 - [공식 저장소](https://github.com/Ovi/DummyJSON)

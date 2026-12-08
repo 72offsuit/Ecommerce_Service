@@ -75,7 +75,7 @@ describe("커머스 데이터 저장", () => {
     );
     for (const product of products) {
       expect(product.id).toBe(`dummyjson-${product.sourceId}`);
-      expect(product.imageUrl).toBe("/images/product-placeholder.svg");
+      expect(product.imageUrl).toBe(`/images/products/dummyjson-${product.sourceId}.webp`);
       expect(product.sourceUrl).toContain("dummyjson.com");
       expect(product.name).toMatch(/[가-힣]/);
       expect(product.category).not.toBeNull();
@@ -168,7 +168,7 @@ describe("커머스 데이터 저장", () => {
     });
   });
 
-  it("기존 DummyJSON CDN 이미지 참조만 로컬 이미지로 전환한다", () => {
+  it("기존 DummyJSON CDN 이미지 참조와 공용 예시 그림만 그 상품의 그림으로 전환한다", () => {
     db.prepare("UPDATE products SET image_url = ? WHERE id = ?")
       .run("https://cdn.dummyjson.com/product-images/groceries/apple/thumbnail.webp", appleId);
     db.prepare("UPDATE products SET image_url = ? WHERE id = ?")
@@ -178,7 +178,7 @@ describe("커머스 데이터 저장", () => {
     initializeDatabase(db);
 
     expect(listProducts(db).find(({ id }) => id === appleId)?.imageUrl)
-      .toBe("/images/product-placeholder.svg");
+      .toBe("/images/products/dummyjson-16.webp");
     expect(listProducts(db).find(({ id }) => id === chickenId)?.imageUrl)
       .toBe("https://example.com/custom.webp");
   });

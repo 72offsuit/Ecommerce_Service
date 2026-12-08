@@ -17,7 +17,7 @@ function product(
     id: `dummyjson-${sourceId}`,
     name,
     priceKrw,
-    imageUrl: "/images/product-placeholder.svg",
+    imageUrl: `/images/products/dummyjson-${sourceId}.webp`,
     sourceId,
     sourceUrl: `https://dummyjson.com/products/${sourceId}`,
     category,
