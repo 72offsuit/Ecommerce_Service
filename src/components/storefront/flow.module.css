@@ -469,7 +469,7 @@
   border-radius: var(--ds-rounded-full);
   background: var(--ds-colors-surface);
   color: var(--ds-colors-primary);
-  box-shadow: 0 8px 24px rgb(106 0 244 / 12%);
+  box-shadow: 0 8px 24px rgb(27 100 218 / 12%);
   font-size: var(--ds-typography-headline-md-font-size);
   font-weight: var(--ds-typography-headline-lg-font-weight);
 }
