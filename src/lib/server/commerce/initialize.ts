@@ -97,6 +97,13 @@ export function initializeDatabase(db: DatabaseSync): void {
     db.prepare("UPDATE products SET image_url = ? WHERE image_url LIKE ?")
       .run("/images/product-placeholder.svg", "https://cdn.dummyjson.com/product-images/%");
 
+    // 상품마다 그림이 생겼다(2026-12-08). 예전에 넣어 둔 공용 예시 그림만 그 상품의 그림으로 바꾼다 —
+    // 직접 지정한 이미지 주소는 건드리지 않는다.
+    const useOwnImage = db.prepare("UPDATE products SET image_url = ? WHERE id = ? AND image_url = ?");
+    for (const product of seedProducts) {
+      useOwnImage.run(product.imageUrl, product.id, "/images/product-placeholder.svg");
+    }
+
     const insertProduct = db.prepare(`
       INSERT INTO products (
         id, name, price_krw, image_url, source_id, source_url,
