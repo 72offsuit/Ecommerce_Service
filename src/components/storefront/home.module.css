@@ -166,7 +166,7 @@
   border: 1px solid rgb(255 255 255 / 0.86);
   border-radius: var(--ds-rounded-md);
   background: rgb(255 255 255 / 0.78);
-  box-shadow: 0 var(--ds-spacing-sm) var(--ds-spacing-lg) rgb(45 0 99 / 0.09);
+  box-shadow: 0 var(--ds-spacing-sm) var(--ds-spacing-lg) rgb(13 51 110 / 0.09);
 }
 
 .heroProduct > div {
