@@ -28,7 +28,7 @@
 Node 24(`.nvmrc`)가 필요합니다. 화면 색 · 모서리 값은 `Plan/DESIGN.md` 에서 만들어지므로 기획 문서 폴더를 먼저 받습니다.
 
 ```bash
-git submodule update --init   # Plan/ (팀 비공개 기획 문서)
+git submodule update --init   # Plan/ (팀 기획 문서)
 npm ci
 npm run db:init               # data/ecommerce.sqlite 를 만들고 상품 · 쿠폰을 넣습니다
 npm run dev                   # http://localhost:3000

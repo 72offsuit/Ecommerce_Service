@@ -1,0 +1,19 @@
+/* 정적 미리보기 안내 띠 — 색 · 간격은 기존 토큰만 쓴다(새 색값 없음). */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-spacing-sm);
+  margin: 0;
+  padding: var(--ds-spacing-sm) var(--ds-spacing-base);
+  border-bottom: 1px solid var(--ds-colors-border);
+  background: var(--ds-colors-surface-selected);
+  color: var(--ds-colors-text);
+  font-size: var(--ds-typography-caption-font-size);
+  text-align: center;
+}
+
+.banner strong {
+  color: var(--ds-colors-primary);
+}

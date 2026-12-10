@@ -11,14 +11,14 @@
 
 | 항목 | 근거 | 적용 기준 | 확인 수준 |
 | --- | --- | --- | --- |
-| 원격·공개 범위 | `git remote -v`, GitHub repository API | GitHub의 비공개 `72offsuit/Ecommerce_Service` | 확인 |
+| 원격·공개 범위 | `git remote -v`, GitHub repository API | GitHub의 `72offsuit/Ecommerce_Service` — 2026-12-10 public 전환(그 전에는 비공개) | 확인 |
 | 기본·통합 브랜치 | `origin/HEAD`, 로컬·원격 branches, 사용자 답변 | 작업 브랜치 → `main`; `dev`를 경유하지 않음 | 확인·확정 |
 | 병합 방식 | 사용자 답변, GitHub repository API | squash merge | 정책 확정, 설정 차이는 아래 참고 |
 | 커밋 형식 | 최근 이력 7개, 사용자 지침 | `type: 한글 설명`, 제목 한 줄 | 확인·확정 |
 | type | `chore` 4개, `docs` 2개 | 기존 2종과 신규 작업용 4종을 §3에 구분 | 이력 표본 적음 |
 | scope | scope 사용 이력 없음, `src/app`, `src/components`, `src/lib` | 제목에 scope를 넣지 않음 | 확인·사용자 형식 적용 |
 | 검증 명령 | `package.json` scripts | `npm run lint`, `npm run build`, `npm test`, `npm run test:e2e`, 토큰 검증 명령 | 명령별 적용 범위는 §6 |
-| 테스트·CI | manifest, 테스트 설정 | Vitest·React Testing Library, Playwright Chromium; CI 없음 | 테스트 도구 도입은 Issue #9 |
+| 테스트·CI | manifest, 테스트 설정 | Vitest·React Testing Library, Playwright Chromium; 검사용 CI 없음(2026-12-10 부터 Pages 배포 워크플로 1종만 있음) | 테스트 도구 도입은 Issue #9 |
 | 검증 게이트 | 기존 게이트 문서 없음, 사용자 답변 | §6의 변경 종류별 기준 | 확정 |
 | 서브모듈 | `.gitmodules` | `Plan`에 공통 문서, 공통 규약 §3 적용 | 확인 |
 | 템플릿 | 로컬·원격 main에 기존 템플릿 없음, 사용자 답변 | §4·§5의 신규 템플릿 | 확인·확정 |
@@ -28,7 +28,7 @@
 
 정찰 시 GitHub는 merge commit·squash·rebase를 모두 허용했습니다. 운영에서는 squash merge를 선택합니다. 자동 브랜치 삭제는 꺼져 있습니다. 이 문서가 GitHub 설정을 바꾸거나 자동으로 강제하지 않습니다.
 
-원격 브랜치 목록의 `protected` 값은 모두 `false`였습니다. `main` 보호 상세와 rulesets API는 비공개 저장소의 요금제 제한으로 HTTP 403을 반환하여 상세 확인은 `BLOCKED`입니다. 서버가 리뷰·상태 검사를 강제한다고 가정하지 않고 §5·§6을 수동으로 확인합니다. 이 기능을 위해 저장소를 공개로 전환하지 않습니다.
+원격 브랜치 목록의 `protected` 값은 모두 `false`였습니다. `main` 보호 상세와 rulesets API는 비공개 저장소의 요금제 제한으로 HTTP 403을 반환하여 상세 확인은 `BLOCKED`입니다. 서버가 리뷰·상태 검사를 강제한다고 가정하지 않고 §5·§6을 수동으로 확인합니다. 이 기능을 위해 저장소를 공개로 전환하지 않습니다. (2026-12-10 덧붙임: 저장소는 다른 이유 — 최종 발표와 Pages 배포 — 로 public 이 됐습니다. 브랜치 보호 상세는 그 뒤 다시 확인하지 않았습니다.)
 
 원격 정찰에는 인증된 `gh`를 사용했습니다. 제한된 실행 환경의 인증 조회 실패는 권한 있는 읽기 전용 재조회에서 해소되었습니다. 이후 원격 작업에서는 당시 인증·설정을 다시 확인합니다.
 
