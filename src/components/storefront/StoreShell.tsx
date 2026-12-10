@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { formatWon } from "@/lib/commerce/format";
+import { publicPath } from "@/lib/commerce/public-path";
 import { StoreLink } from "./Controls";
 import NotificationInbox from "./NotificationInbox";
 import { useStorefront } from "./StorefrontProvider";
@@ -33,7 +34,7 @@ export default function StoreShell({ children, onPageVisit }: { children: ReactN
         </div>
         <div className={`${styles.container} ${styles.headerRow}`}>
           <StoreLink href="/" locked={interactionLocked} className={styles.brand} aria-label="장보기 홈">
-            <Image src="/brand/service-logo.svg" alt="" width={36} height={36} unoptimized priority className={styles.brandMark} />
+            <Image src={publicPath("/brand/service-logo.svg")} alt="" width={36} height={36} unoptimized priority className={styles.brandMark} />
             장보기<span aria-hidden="true">.</span>
           </StoreLink>
           <div className={styles.utilities}>

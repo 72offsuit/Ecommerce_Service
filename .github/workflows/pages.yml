@@ -1,0 +1,68 @@
+# 쇼핑몰의 「정적 미리보기」를 GitHub Pages 에 올린다 — 프론트만이다.
+#
+# 올라가는 것: 홈 · 전체 상품 · 상품 상세 · 장바구니(이 탭의 메모리에만) 화면.
+# 올라가지 않는 것: 서버(DB · 쿠키 · 서버 액션). 주문 · 쿠폰 · 알림 · 행동 기록은 정적 판에서 동작하지 않고,
+# 화면이 그 사실을 적는다. 서버로 띄우는 쇼핑몰(`npm run dev` · `npm start`)의 동작은 이 워크플로와 무관하다.
+#
+# 빌드는 `STATIC_EXPORT=1 npm run build` 다(next.config.ts 머리말 참고). 산출물은 `out/`.
+# `prebuild` 가 디자인 토큰을 `Plan/DESIGN.md` 에서 생성하므로 Plan 서브모듈을 함께 받는다 —
+# Plan 저장소가 이 워크플로의 토큰으로 읽을 수 있어야 한다(public 이거나 읽기 권한이 있어야 한다).
+#
+# 서드파티 액션은 커밋 SHA 로 고정한다. 갱신할 때는 옆 주석의 태그도 함께 고친다.
+name: 정적 미리보기 배포 (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 배포는 한 번에 하나만. 진행 중인 배포는 끊지 않는다.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 정적 빌드
+    runs-on: ubuntu-latest
+    steps:
+      - name: 저장소와 Plan 서브모듈 받기
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: true
+
+      - name: Node 준비
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 정적 빌드
+        run: npm run build
+        env:
+          STATIC_EXPORT: "1"
+
+      - name: 산출물 올리기
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: out
+
+  deploy:
+    name: Pages 배포
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 배포
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
